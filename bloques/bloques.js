@@ -151,7 +151,7 @@ let menuAbierto=false,negAbierto=false;
 const MFIJO='dc_plataforma_menu_fijo',ESCR=matchMedia('(min-width:1024px)');
 const escritorio=()=>ESCR.matches,menuFijo=()=>escritorio()&&store.get(MFIJO)===true;
 function marcarFijo(){document.documentElement.classList.toggle('mnu-fijo',!!S&&menuFijo());const h=document.querySelector('header.top');if(h)document.documentElement.style.setProperty('--hh',h.offsetHeight+'px')}
-ESCR.addEventListener&&ESCR.addEventListener('change',()=>{if(S){menuAbierto=false;document.body.style.overflow='';render()}});
+ESCR.addEventListener&&ESCR.addEventListener('change',()=>{if(S&&SEED){menuAbierto=false;document.body.style.overflow='';render()}});
 addEventListener('resize',()=>{if(S)marcarFijo()});
 function misNegocios(){const n=Object.assign({},S&&S.negocios||{});if(S&&!n.bloques&&S.rol)n.bloques=S.rol;if(S&&S.ruta)n.ruta=S.ruta.rol;return n}
 /* Despachos (antes «Ruta 360»; id 'ruta') vive en ruta.html (misma sesión). Quien solo tiene rol en Despachos entra directo allí. */
