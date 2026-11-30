@@ -228,7 +228,7 @@ const SECS=[
  {k:'tab',n:'Tablero',i:'▦',r:['ADMIN','PROGRAMADOR','CONSULTA','DESPACHO','CALIDAD']},
  {k:'prog',n:'Programación',i:'🗓',r:['ADMIN','PROGRAMADOR']},
  {k:'sal',n:'Solicitudes',i:'↺',r:['ADMIN','PROGRAMADOR'],badge:()=>pendSol().length+pendReq().length+AUT[S.biz].length},
- {k:'cal',n:'Calidad',i:'✔',r:['ADMIN','CALIDAD'],only:'P',badge:()=>recs().filter(x=>x.f===TODAY&&needsCal(x)).length},
+ {k:'cal',n:'Calidad',i:'✔',r:['ADMIN','CALIDAD'],only:'P',badge:()=>recs().filter(x=>pd(x.f)<=pd(TODAY)&&(x.st==='prog'||x.st==='par')&&x.req!=='pend'&&x.req!=='rech'&&needsCal(x)).length},
  {k:'eje',n:'Despachos',i:'🚚',r:['ADMIN','PROGRAMADOR','DESPACHO'],badge:()=>recs().filter(x=>x.f===TODAY&&saldo(x)>0&&x.st!=='no'&&x.req!=='pend').length},
  {k:'ped',n:'Pedidos',i:'⧉',r:['ADMIN','PROGRAMADOR','CONSULTA','DESPACHO'],cond:()=>S.user.rol!=='DESPACHO'||!!(D.pedPuede||{})[S.biz]},
  {k:'inv',n:'Inventario',i:'▤',r:['ADMIN','PROGRAMADOR','CONSULTA','DESPACHO'],cond:()=>(S.user.rol!=='CONSULTA'||verInventario())&&(S.user.rol!=='DESPACHO'||S.biz==='P')},
@@ -657,11 +657,12 @@ function reporteDia(){const r=recs().filter(x=>x.f===TODAY&&x.req!=='pend'&&x.re
 
 /* ========== VALIDACIÓN DE CALIDAD (Prefabricados) ========== */
 function vCal(){if(S.biz!=='P'){S.biz='P'}
- const r=recs().filter(x=>pd(x.f)>=pd(TODAY)&&pd(x.f)<=pd(addD(TODAY,2))&&x.st!=='no'&&saldo(x)>0).sort((a,b)=>pd(a.f)-pd(b.f)||a.h.localeCompare(b.h));
+ /* 30-nov: también los atrasados (antes solo hoy a +2 días: una solicitud aprobada con fecha pasada nunca le aparecía a Calidad) */
+ const r=recs().filter(x=>pd(x.f)<=pd(addD(TODAY,2))&&(x.st==='prog'||x.st==='par')&&!x.cerr&&saldo(x)>0).sort((a,b)=>pd(a.f)-pd(b.f)||a.h.localeCompare(b.h));
  const pend=r.filter(x=>!x.cal&&x.req!=='pend'&&x.req!=='rech'),hechas=recs().filter(x=>x.cal&&x.cal.fe===TODAY);
  $('#main').innerHTML=`<div class="tools"><div><b style="font-size:16px;text-transform:capitalize">${largo(TODAY)}</b><div class="muted" style="font-size:11.5px">Prefabricados · valida el producto antes de que se despache</div></div></div>
  <h3 style="font-size:14px">Por validar (${pend.length})</h3>
- <div class="dl">${pend.length?pend.map(x=>`<div class="di cal" onclick="validar('${x.id}')"><div class="top"><span>${x.f===TODAY?'Hoy':x.f} · ${x.h}</span><span>${x.id}</span></div><div class="c">${esc(x.cli)}</div><div class="p">${x.prod} · <b>${fmt(saldo(x))}</b> piezas</div><div class="ft">${st(x)} ${trTxt(x)}</div></div>`).join(''):'<div class="card empty">Nada pendiente por validar.</div>'}</div>
+ <div class="dl">${pend.length?pend.map(x=>`<div class="di cal" onclick="validar('${x.id}')"><div class="top"><span>${x.f===TODAY?'Hoy':x.f} · ${x.h}${pd(x.f)<pd(TODAY)?' <b style="color:#D64534">· atrasado</b>':''}</span><span>${x.id}</span></div><div class="c">${esc(x.cli)}</div><div class="p">${x.prod} · <b>${fmt(saldo(x))}</b> piezas</div><div class="ft">${st(x)} ${trTxt(x)}</div></div>`).join(''):'<div class="card empty">Nada pendiente por validar.</div>'}</div>
  <h3 style="font-size:14px;margin-top:18px">Validadas hoy (${hechas.length})</h3>
  <div class="dl">${hechas.map(x=>`<div class="di ${x.cal.ok?'lib':'no'}" onclick="reciboCal('${x.id}')"><div class="top"><span>${x.cal.h} · ${esc(x.cal.u)}</span><span>${x.id}</span></div><div class="c">${esc(x.cli)}</div><div class="p">${x.prod} · ${fmt(x.cant)} piezas</div><div class="ft"><span class="st ${x.cal.ok?'s-lib':'s-rech'}">${x.cal.ok?'Cumple · autorizado':'No cumple'}</span> <span class="tag">ver comprobante</span></div></div>`).join('')}</div>`}
 function validar(id){const x=recs().find(x=>x.id===id);FOTO=null;let ok=1;
