@@ -519,3 +519,7 @@ html[data-theme="dark"] .plsel button.on{background:#F9D600;color:#12130F}
 .empty{padding:30px 10px;text-align:center;color:var(--muted)}
 .lnk{color:var(--accent-ink);font-weight:600;text-decoration:none}
 @media print{.top,.mnu,.dnav,.no-print,#toast{display:none!important}html.mnu-fijo #app{padding-left:0}body{background:#fff}.card{break-inside:avoid}}
+
+/* 30-nov: productos afectados de una incidencia (selección múltiple) */
+.multi-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.multi-grid .choice{min-height:44px;padding:10px 12px}
+.alist{margin-top:6px}.alrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.alrow:last-child{border-bottom:0}.alrow>div:last-child{flex:none;text-align:right}.alrow .btn{white-space:nowrap}
