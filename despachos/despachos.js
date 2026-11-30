@@ -224,7 +224,7 @@ const RCSS=`.rks{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margi
 @media(max-width:900px){.rks,.rks.dsh{grid-template-columns:1fr 1fr}}`;
 
 const SECS=[
- {k:'res',n:'Dashboard',i:'◎',r:['ADMIN','PROGRAMADOR','CONSULTA']},
+ {k:'res',n:'Dashboard',i:'◎',r:['ADMIN','PROGRAMADOR','CONSULTA','DESPACHO','CALIDAD']}, /* 30-nov: todos los roles ven el Dashboard */
  {k:'tab',n:'Tablero',i:'▦',r:['ADMIN','PROGRAMADOR','CONSULTA','DESPACHO','CALIDAD']},
  {k:'prog',n:'Programación',i:'🗓',r:['ADMIN','PROGRAMADOR']},
  {k:'sal',n:'Solicitudes',i:'↺',r:['ADMIN','PROGRAMADOR'],badge:()=>pendSol().length+pendReq().length+AUT[S.biz].length},
