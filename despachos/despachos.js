@@ -512,7 +512,7 @@ function formProg(pre){
    L.ped=pedDe(i,L.prod,cli,pl);L.tPed=L.tapa?pedDe(-1,L.tapa,cli,pl):null;
    const add=(pr,ped)=>{const n=need[pr]||(need[pr]={q:0,cubre:0,peds:[]});n.q+=L.q;if(ped&&pedFormal(ped)){const u=usoPed[ped.id]||0,cb=Math.max(0,Math.min(L.q,ped.porProg-u));usoPed[ped.id]=u+cb;n.cubre+=cb;if(cb&&!n.peds.includes(ped.id))n.peds.push(ped.id)}};
    add(L.prod,L.ped);if(L.tapa)add(L.tapa,L.tPed)});
-  Object.entries(need).forEach(([pr,n])=>{const lib0=invLibre(pr,f,pl);if(lib0===Infinity){sinConteo=true;return}const lib=lib0+n.cubre,cur=(invDe(pr,pl)||{}).cur||0,ap=n.peds.length?` (incluye lo vendido o apartado en ${n.peds.map(i=>{const z=pedidos().find(y=>y.id===i);return z?pedLbl(z):i}).join(', ')})`:'';
+  Object.entries(need).forEach(([pr,n])=>{const lib0=invLibre(pr,f,pl);if(lib0===Infinity){sinConteo=true;return}/* 2-dic: desde un pedido formal: su parte apartada + lo libre, sin pasar del stock físico menos lo ya programado */const fis=lib0+((invDe(pr,pl)||{}).compPed||0),lib=n.cubre?Math.min(fis,n.cubre+Math.max(0,lib0)):lib0,cur=(invDe(pr,pl)||{}).cur||0,ap=n.peds.length?` (incluye lo vendido o apartado en ${n.peds.map(i=>{const z=pedidos().find(y=>y.id===i);return z?pedLbl(z):i}).join(', ')})`:'';
    if(n.q<=lib)msgs.push(`✔ <b>${esc(pr)}</b>: libre para entregar el ${f}: ${fmt(lib)}${ap}${cur?'; cuenta solo lo que ya terminó de curar para esa fecha':''}. Después de programar quedan ${fmt(lib-n.q)}.`);
    else{ok=false;msgs.push(`✖ <b>${esc(pr)}: falta inventario.</b> Libre para entregar el ${f}: ${fmt(Math.max(lib,0))}${ap}${cur?' (lo que sigue en curado para esa fecha no cuenta)':''}; se piden ${fmt(n.q)}.`)}});
   const c=$('#fChk');
