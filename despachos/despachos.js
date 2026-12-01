@@ -90,6 +90,8 @@ function toastErr(t){toast(t);clearTimeout($('#toast')._t);$('#toast')._t=setTim
 async function colaCorre(){if(colaOn)return;colaOn=true;let err=false;
  while(COLA.length){const t=COLA[0];
   try{const j=await api(t.action,t.payload);
+   /* 1-dic: si el servidor está ocupado (candado), se reintenta solo hasta 4 veces antes de avisar */
+   if(!j.ok&&(j.ocupado||/candado/i.test(j.error||''))&&(t.intentos=(t.intentos||0)+1)<=4){toast('Guardando… el sistema está ocupado, reintentando ('+t.intentos+')');await new Promise(r=>setTimeout(r,4000*t.intentos));continue}
    if(!j.ok){err=true;if(j.pendiente)espera(j.error);else toastErr('✖ No se guardó: '+esc(j.error||'error del servidor'))}
    else{if(t.after)try{t.after(j)}catch(e){console.error(e)}if(t.okMsg&&!COLA[1])toast('✔ '+t.okMsg)}}
   catch(e){err=true;toastErr('✖ No se guardó ('+esc(e.message)+'). Revise la conexión e intente de nuevo.')}
@@ -506,7 +508,7 @@ function formProg(pre){
  const upd=()=>{mini();const f=fec(),pl=plantaVal('fPl'),cli=$('#fCli').value,eqT=$('#fEqT').value,need={},usoPed={},msgs=[];let ok=true,okQ=true,sinConteo=false;
   lines.forEach((L,i)=>{prodSegSync(L.p);tapaSync(L.p);L.prod=prodVal(L.p);L.q=+$('#'+L.c).value||0;L.tapa=tapaDe(L.p);if(L.q<=0)okQ=false;
    L.ped=pedDe(i,L.prod,cli,pl);L.tPed=L.tapa?pedDe(-1,L.tapa,cli,pl):null;
-   const add=(pr,ped)=>{const n=need[pr]||(need[pr]={q:0,cubre:0,peds:[]});n.q+=L.q;if(ped){const u=usoPed[ped.id]||0,cb=Math.max(0,Math.min(L.q,ped.porProg-u));usoPed[ped.id]=u+cb;n.cubre+=cb;if(cb&&!n.peds.includes(ped.id))n.peds.push(ped.id)}};
+   const add=(pr,ped)=>{const n=need[pr]||(need[pr]={q:0,cubre:0,peds:[]});n.q+=L.q;if(ped&&pedFormal(ped)){const u=usoPed[ped.id]||0,cb=Math.max(0,Math.min(L.q,ped.porProg-u));usoPed[ped.id]=u+cb;n.cubre+=cb;if(cb&&!n.peds.includes(ped.id))n.peds.push(ped.id)}};
    add(L.prod,L.ped);if(L.tapa)add(L.tapa,L.tPed)});
   Object.entries(need).forEach(([pr,n])=>{const lib0=invLibre(pr,f,pl);if(lib0===Infinity){sinConteo=true;return}const lib=lib0+n.cubre,cur=(invDe(pr,pl)||{}).cur||0,ap=n.peds.length?` (incluye lo vendido o apartado en ${n.peds.map(i=>{const z=pedidos().find(y=>y.id===i);return z?pedLbl(z):i}).join(', ')})`:'';
    if(n.q<=lib)msgs.push(`✔ <b>${esc(pr)}</b>: libre para entregar el ${f}: ${fmt(lib)}${ap}${cur?'; cuenta solo lo que ya terminó de curar para esa fecha':''}. Después de programar quedan ${fmt(lib-n.q)}.`);
@@ -733,11 +735,11 @@ const PLANTAS=['San Pedro Sula','Tegucigalpa'];
 /* Inventario del negocio; en Prefabricados suma las plantas elegidas (pl = una planta o 'Ambas') */
 function invItems(pl,b){if((b||S.biz)!=='P')return D.invB||[];pl=pl||S.invPl||'Ambas';const g={};
  (D.invP||[]).filter(i=>pl==='Ambas'||i.pl===pl).forEach(i=>{const o=g[i.p]||(g[i.p]={p:i.p,base:i.base,seg:i.seg,curLib:{}});
-  ['ini','prod','cur','des','aSeg','segIn','dsp','sal','aj','rip','disp','comp','compAtr','compPed','min','max','ren','renIdeal'].forEach(k=>o[k]=(o[k]||0)+(+i[k]||0));o.renDias=Math.max(o.renDias||0,+i.renDias||0);Object.entries(i.curLib||{}).forEach(([d,q])=>o.curLib[d]=(o.curLib[d]||0)+q)});
+  ['ini','prod','cur','des','aSeg','segIn','dsp','sal','aj','rip','disp','comp','compAtr','compPed','compInf','min','max','ren','renIdeal'].forEach(k=>o[k]=(o[k]||0)+(+i[k]||0));o.renDias=Math.max(o.renDias||0,+i.renDias||0);Object.entries(i.curLib||{}).forEach(([d,q])=>o.curLib[d]=(o.curLib[d]||0)+q)});
  return Object.values(g)}
 const invDe=(p,pl)=>invItems(pl).find(i=>i.p===p);
 function compProx(p,pl){const i=invDe(p,pl);if(i&&i.comp!=null)return i.comp;return recs().filter(x=>x.prod===p&&(x.st==='prog'||x.st==='par')&&x.req!=='rech').reduce((s,x)=>s+saldo(x),0)}
-const compCell=(i,c)=>`<td class="num" title="Todo lo pendiente de entregar: programado, parcial o solicitado (cualquier fecha) y lo apartado en pedidos sin programar">${fmt(c)}${i.compAtr?`<small class="muted" style="display:block;font-size:10.5px">${fmt(i.compAtr)} atrasado</small>`:''}${i.compPed?`<small class="muted" style="display:block;font-size:10.5px">${fmt(i.compPed)} vendido o apartado sin programar</small>`:''}</td>`;
+const compCell=(i,c)=>`<td class="num" title="Todo lo pendiente de entregar: programado, parcial o solicitado (cualquier fecha) y lo vendido o apartado formalmente sin programar. Los apartados sin documento (sin pago) no se cuentan.">${fmt(c)}${i.compInf?`<small class="muted" style="display:block;font-size:10.5px">+ ${fmt(i.compInf)} apartado sin pago (no bloquea)</small>`:''}${i.compAtr?`<small class="muted" style="display:block;font-size:10.5px">${fmt(i.compAtr)} atrasado</small>`:''}${i.compPed?`<small class="muted" style="display:block;font-size:10.5px">${fmt(i.compPed)} vendido o apartado sin programar</small>`:''}</td>`;
 const estInv=(lib,i)=>lib<0?'<span class="pill">Faltante</span>':i&&i.min>0&&i.disp<=i.min?'<span class="pill min">Stock mínimo</span>':lib===0?'<span class="pill o">Sin existencia</span>':'<span class="pill g">OK</span>';
 /* Días de producción (23-nov): cuántos días de producción faltan para llegar al stock mínimo o, si lo comprometido es mayor, para cubrir lo comprometido.
    Meta = el mayor entre mínimo y comprometido; falta = meta − (stock + en curado). Rendimiento: el de las secciones de producción (Prefabricados › Productos; Bloques › unidades por ciclo × ciclos por turno × turnos). */
@@ -973,20 +975,22 @@ function vRep(){
 const RESPALDOS=['Apartado sin documento','Pagado por anticipado','Orden de compra (crédito)','Facturado'];
 const pedidos=()=>D['ped'+S.biz]||[];
 const puedePedido=()=>!!(D.pedPuede||{})[S.biz];
+/* 1-dic: apartado sin documento (sin pago) = informal: se ve aquí pero no bloquea el inventario para clientes formales */
+const pedFormal=x=>x.org==='SAP'||x.resp!=='Apartado sin documento';
 const pedActivos=()=>pedidos().filter(x=>x.st==='Activo'&&x.porProg>0);
 const pedLbl=x=>x.org==='SAP'?esc(x.doc):x.id;
 function vPed(){const F=S.pedF||(S.pedF={v:'act',q:'',o:''}),q=nz(F.q);
  let L=pedidos().filter(x=>F.v==='todos'||x.st==='Activo').filter(x=>!F.o||(F.o==='SAP')===(x.org==='SAP')).filter(x=>!q||nz(x.cli+' '+(x.cliSap||'')+' '+x.proy+' '+x.prod+' '+x.id).includes(q)).sort((a,b)=>(a.st==='Activo'?0:1)-(b.st==='Activo'?0:1)||a.f.localeCompare(b.f));
  if(S.biz==='P'&&D.miPl&&S.user.rol==='DESPACHO')L=L.filter(x=>x.pl===D.miPl);
- const act=pedidos().filter(x=>x.st==='Activo'),uPend=act.reduce((s,x)=>s+x.porProg,0),uProg=act.reduce((s,x)=>s+x.prog,0);
+ const act=pedidos().filter(x=>x.st==='Activo'),uPend=act.filter(pedFormal).reduce((s,x)=>s+x.porProg,0),uInf=act.filter(x=>!pedFormal(x)).reduce((s,x)=>s+x.porProg,0),uProg=act.reduce((s,x)=>s+x.prog,0);
  const kp=(l,v,s2,c)=>`<div class="rk ${c||''}"><span>${l}</span><b>${v}</b><small>${s2}</small></div>`;
  const prog=['ADMIN','PROGRAMADOR'].includes(S.user.rol);
  $('#main').innerHTML=`<div class="rhead"><div><h2 style="margin:0">Pedidos · ${BIZ[S.biz].n}</h2><div class="rper">Lo vendido en SAP (facturas desde el ${D.sapDesde?isoDMY(D.sapDesde):'—'}) y lo apartado a mano, que todavía no está programado. Lo que falta por programar queda comprometido.${D.sapHora?` <span class="muted">· SAP actualizado ${esc(D.sapHora.split(' · ')[0])}</span>`:''}</div></div><span class="sp"></span>${puedePedido()?'<button class="btn" onclick="formPedido()">＋ Nuevo pedido</button>':''}</div>
- <div class="rks" style="grid-template-columns:repeat(3,1fr)">${kp('Pedidos activos',fmt(act.length),new Set(act.map(x=>x.cli)).size+' clientes')}${kp('Por programar',fmt(uPend),BIZ[S.biz].u+' vendidas o apartadas (comprometidas)','pe')}${kp('Ya programado',fmt(uProg),'pendiente de despacho','ok')}</div>
+ <div class="rks" style="grid-template-columns:repeat(3,1fr)">${kp('Pedidos activos',fmt(act.length),new Set(act.map(x=>x.cli)).size+' clientes')}${kp('Por programar',fmt(uPend),BIZ[S.biz].u+' vendidas o apartadas con respaldo (comprometidas)'+(uInf?' · además '+fmt(uInf)+' apartadas sin pago (no bloquean)':''),'pe')}${kp('Ya programado',fmt(uProg),'pendiente de despacho','ok')}</div>
  <div class="card"><div class="tools" style="margin:0 0 8px"><div class="subtabs" style="margin:0"><button class="${F.v==='act'?'on':''}" onclick="S.pedF.v='act';render()">Activos</button><button class="${F.v==='todos'?'on':''}" onclick="S.pedF.v='todos';render()">Todos</button></div><select id="pO" style="max-width:170px"><option value="">SAP y manuales</option><option value="SAP" ${F.o==='SAP'?'selected':''}>Facturas de SAP</option><option value="M" ${F.o==='M'?'selected':''}>Apartados manuales</option></select><input id="pQ" placeholder="Buscar cliente, proyecto, producto…" value="${esc(F.q)}" style="max-width:280px"><span class="sp"></span><button class="btn sec sm" id="pX">Excel</button></div>
  ${L.length?`<div class="tsc"><table><tr><th>Pedido</th><th>Cliente · proyecto</th><th>Producto</th>${S.biz==='P'?'<th>Planta</th>':''}<th class="num">Pedido</th><th class="num">Entregado</th><th class="num">Programado</th><th class="num">Por programar</th><th>Respaldo</th><th>Entrega estimada</th><th>Comentario</th><th></th></tr>
  ${L.map(x=>`<tr style="${x.st!=='Activo'?'opacity:.55':''}"><td>${x.org==='SAP'?`<span class="pill sap">SAP</span> <b>${esc(x.doc.replace('Factura ',''))}</b><br><span class="muted" style="font-size:10.5px">${x.fd} · factura</span>`:`<b>${x.id}</b><br><span class="muted" style="font-size:10.5px">${x.fd} · ${esc(x.por)}</span>`}</td><td><b>${esc(x.cli)}</b>${x.cliSap&&nz(x.cliSap)!==nz(x.cli)?`<br><span class="muted" style="font-size:10.5px">SAP: ${esc(x.cliSap)}</span>`:''}${x.proy?`<br><span class="muted" style="font-size:11px">${esc(x.proy)}</span>`:''}<br><span class="muted" style="font-size:10.5px">${esc(x.ase)}</span></td><td>${esc(x.prod)}</td>${S.biz==='P'?`<td>${x.pl==='Tegucigalpa'?'TGU':'SPS'}</td>`:''}
-  <td class="num">${fmt(x.cant)}</td><td class="num" ${x.org==='SAP'?'title="Estimado: lo entregado al cliente de este producto desde la fecha de inicio, descontado de sus facturas en orden"':''}>${fmt(x.ent)}${x.fact?`<small class="muted" style="display:block;font-size:10.5px">${fmt(x.fact)} ya facturado</small>`:''}</td><td class="num">${fmt(x.prog)}</td><td class="num"><b>${fmt(x.porProg)}</b></td><td>${esc(x.resp)}${x.doc&&x.org!=='SAP'?`<br><span class="muted" style="font-size:10.5px">${esc(x.doc)}</span>`:''}</td><td>${x.fe?isoDMY(x.fe):'—'}</td><td class="muted" style="max-width:220px">${esc(x.com)}${x.st!=='Activo'?`<br><b>${esc(x.st)}</b>${x.nota?' · '+esc(x.nota):''}`:''}</td>
+  <td class="num">${fmt(x.cant)}</td><td class="num" ${x.org==='SAP'?'title="Estimado: lo entregado al cliente de este producto desde la fecha de inicio, descontado de sus facturas en orden"':''}>${fmt(x.ent)}${x.fact?`<small class="muted" style="display:block;font-size:10.5px">${fmt(x.fact)} ya facturado</small>`:''}</td><td class="num">${fmt(x.prog)}</td><td class="num"><b>${fmt(x.porProg)}</b></td><td>${esc(x.resp)}${!pedFormal(x)&&x.st==='Activo'?'<br><span class="pill o" title="Sin pago ni orden de compra: no bloquea el inventario; Fernando puede programar ese stock a clientes formales">No bloquea inventario</span>':''}${x.doc&&x.org!=='SAP'?`<br><span class="muted" style="font-size:10.5px">${esc(x.doc)}</span>`:''}</td><td>${x.fe?isoDMY(x.fe):'—'}</td><td class="muted" style="max-width:220px">${esc(x.com)}${x.st!=='Activo'?`<br><b>${esc(x.st)}</b>${x.nota?' · '+esc(x.nota):''}`:''}</td>
   <td style="white-space:nowrap">${x.st==='Activo'?`${prog&&x.porProg>0?`<button class="btn sm" onclick="programarPedido('${x.id}')">Programar</button> `:''}${puedePedido()?`${x.org==='SAP'?'':`<button class="btn sec sm" onclick="formPedido('${x.id}')">Editar</button> `}<button class="btn sec sm" onclick="cerrarPedido('${x.id}')">Cerrar</button>`:''}`:''}</td></tr>`).join('')}</table></div>`:'<div class="empty">No hay pedidos en esta lista.</div>'}</div>
  <p class="muted" style="font-size:11.5px">Más adelante los pedidos facturados en SAP podrán llegar solos; este registro manual queda para apartados sin documento formal.</p>`;
  $('#pO').onchange=e=>{S.pedF.o=e.target.value;render()};
@@ -1016,7 +1020,7 @@ function formPedido(id){const x=id?pedidos().find(z=>z.id===id):null;
   lines.forEach(L=>{prodSegSync(L.p);if(!x)tapaSync(L.p);L.prod=prodVal(L.p);L.q=+$('#'+L.c).value||0;L.tapa=x?'':tapaDe(L.p);
    [L.prod].concat(L.tapa?[L.tapa]:[]).forEach(pr=>need[pr]=(need[pr]||0)+L.q)});
   const lin=(n,q,l)=>l===Infinity?'':q<=l?`<div class="check ok">✔ ${esc(n)}: hay ${fmt(l)} libres; quedan ${fmt(l-q)} después de apartar.</div>`:`<div class="check wa">⚠ ${esc(n)}: solo hay ${fmt(Math.max(l,0))} libres. Se puede apartar igual, pero quedarán ${fmt(q-Math.max(l,0))} por producir.</div>`;
-  $('#pChk').innerHTML=Object.entries(need).map(([pr,q])=>lin(pr,q,invLibre(pr,addD(TODAY,365),pl)+(x&&x.prod===pr?x.porProg:0))).join('')};
+  $('#pChk').innerHTML=Object.entries(need).map(([pr,q])=>lin(pr,q,invLibre(pr,addD(TODAY,365),pl)+(x&&x.prod===pr&&pedFormal(x)?x.porProg:0))).join('')};
  const wire=L=>[L.p,L.p+'Seg',L.p+'Tapa',L.c].forEach(k=>{const e=$('#'+k);if(e)e.oninput=e.onchange=chk});
  wire(lines[0]);if($('#pPl'))$('#pPl').onchange=chk;chk();
  if($('#pAdd'))$('#pAdd').onclick=()=>{nL++;const L={p:'pProd'+nL,c:'pCant'+nL};lines.push(L);
