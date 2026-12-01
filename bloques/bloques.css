@@ -324,6 +324,8 @@ th small{text-transform:none;font-weight:500;letter-spacing:0}
 .alertbar.rec{background:#F9D600;color:#12130F}.alertbar.rec button{background:#12130F;color:#F9D600}.alertbar.rec button.ghost{background:transparent;color:#12130F;border:1px solid #12130F}
 .plhero{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;border-top:4px solid var(--yellow)}.plhero h2{margin:8px 0 2px;font-size:26px}
 .plact{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.plflt{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.plflt select{min-height:36px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:4px 8px;font:inherit;font-size:13px;font-weight:600}.plflt #plRst{min-width:36px;padding:0 10px}
+@media (max-width:640px){.plact{width:100%}.plflt{width:100%}.plflt select{flex:1 1 0;min-width:0;padding:4px 6px}.plflt #plm{flex-grow:1.25}}
 .plfases{display:flex;height:14px;border-radius:7px;overflow:hidden;gap:2px;margin-top:10px}.plfases i{display:block;min-width:0}
 .plfases i.bad,.plleg i.bad{background:var(--bad)}.plfases i.warn,.plleg i.warn{background:var(--warn)}.plfases i.blue,.plleg i.blue{background:var(--blue)}.plfases i.ok,.plleg i.ok{background:var(--ok)}
 .plleg{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:13px}.plleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}

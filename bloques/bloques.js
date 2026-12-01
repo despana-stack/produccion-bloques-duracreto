@@ -1000,6 +1000,41 @@ let PLAN=null,planAbierto=null;
 const nPl=s=>{const v=parseFloat(String(s||'').replace(/[^\d.\-]/g,''));return isFinite(v)?v:0};
 const faseCol=f=>/cerrad/i.test(f)?'ok':/^3/.test(f)?'blue':/^2/.test(f)?'warn':'bad';
 const faseTxt=f=>String(f||'').replace(/^\d\.\s*/,'')||'—';
+/* Filtro de fechas del plan: '' = acumulado general (cifras tal cual del Sheets); mes 'aaaa-mm' y semana opcional (lunes a domingo dentro del mes) */
+let planF={mes:'',sem:''};
+const plD=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(Date.UTC(y,m-1,d))},plI=d=>d.toISOString().slice(0,10);
+const plHoy=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function plSemIso(dt){const d=new Date(dt);d.setUTCDate(d.getUTCDate()+3-(d.getUTCDay()+6)%7);const y=new Date(Date.UTC(d.getUTCFullYear(),0,4));return 1+Math.round(((d-y)/864e5-3+(y.getUTCDay()+6)%7)/7)}
+function plSemanas(mes){const[y,m]=mes.split('-').map(Number),ult=new Date(Date.UTC(y,m,0)).getUTCDate(),out=[];let d=1;
+  while(d<=ult){const dt=new Date(Date.UTC(y,m-1,d)),fin=Math.min(ult,d+6-(dt.getUTCDay()+6)%7);out.push({desde:plI(dt),hasta:plI(new Date(Date.UTC(y,m-1,fin))),n:plSemIso(dt),d1:d,d2:fin});d=fin+1}return out}
+function plRango(){if(!planF.mes)return null;const ws=plSemanas(planF.mes),w=planF.sem&&ws.find(x=>x.desde===planF.sem);return w?{desde:w.desde,hasta:w.hasta,sem:w}:{desde:ws[0].desde,hasta:ws[ws.length-1].hasta}}
+/* Recalcula el plan para el periodo elegido con las mismas reglas del Sheets: horas = minutos/60; ciclos = minutos × ciclos/min; unidades = ciclos × u/ciclo; ingresos = unidades × precio; paros = eventos */
+function planVista(P){const rg=plRango();if(!rg||!Array.isArray(P.paros)||!P.paros.length)return P;
+  const pr=P.param||{cpm:3,upc:12,hDia:24,precio:15.01},X=P.paros,d0=X.reduce((a,r)=>r[1]<a?r[1]:a,X[0][1]),hoy=plHoy();
+  const R=X.filter(r=>r[1]>=rg.desde&&r[1]<=rg.hasta),desde=rg.desde<d0?d0:rg.desde,hasta=rg.hasta>hoy?hoy:rg.hasta;
+  const dias=hasta>=desde?Math.round((plD(hasta)-plD(desde))/864e5)+1:0;
+  const ag=L=>{let ev=0,min=0;L.forEach(r=>{ev+=r[6];min+=r[3]});const cic=min*pr.cpm,un=cic*pr.upc;return{ev,h:min/60,cic,un,ing:un*pr.precio}};
+  const hS=h=>h.toFixed(1)+' h',lS=v=>'L '+v.toLocaleString('es-HN',{minimumFractionDigits:2,maximumFractionDigits:2}),fr=(a,b)=>b?pct(a/b,1):'';
+  const T=ag(R),Pl=ag(R.filter(r=>r[5])),dv=v=>dias?v/dias:0;
+  const kpis=[{ind:'Paros registrados (eventos)',plan:fmt(Pl.ev),todos:fmt(T.ev),pct:fr(Pl.ev,T.ev)},{ind:'Horas de paro',plan:hS(Pl.h),todos:hS(T.h),pct:fr(Pl.h,T.h)},
+    {ind:'Ciclos perdidos',plan:fmt(Pl.cic),todos:fmt(T.cic),pct:fr(Pl.cic,T.cic)},{ind:'Unidades desproducidas',plan:fmt(Pl.un),todos:fmt(T.un),pct:fr(Pl.un,T.un)},
+    {ind:'Ingresos perdidos (PU)',plan:lS(Pl.ing),todos:lS(T.ing),pct:fr(Pl.ing,T.ing)},{ind:'Días del periodo',plan:String(dias),todos:String(dias),pct:''},
+    {ind:'Horas de paro promedio por día',plan:hS(dv(Pl.h)),todos:hS(dv(T.h)),pct:fr(Pl.h,T.h)},{ind:'Tiempo programado perdido',plan:dias?pct(Pl.h/(dias*pr.hDia),1):'–',todos:dias?pct(T.h/(dias*pr.hDia),1):'–',pct:''}];
+  const ranking=P.ranking.map(x=>{const a=ag(R.filter(r=>r[5]===x.id));return Object.assign({},x,{_h:a.h,paros:fmt(a.ev),horas:hS(a.h),pctPlan:fr(a.h,Pl.h)||'0.0%',ciclos:fmt(a.cic),ingresos:lS(a.ing)})})
+    .filter(x=>x._h>0).sort((a,b)=>b._h-a._h).map((x,i)=>Object.assign(x,{rank:String(i+1)}));
+  const grupo=(nombres,k)=>nombres.map(n=>{const a=ag(R.filter(r=>r[k]===n));return{nombre:n,paros:fmt(a.ev),horas:hS(a.h),pct:fr(a.h,T.h)}});
+  const cats=P.categorias.map(c=>c.nombre).filter(n=>n&&n!=='Total');R.forEach(r=>{if(r[4]&&!cats.includes(r[4]))cats.push(r[4])});
+  const presup=nPl((P.estado.find(x=>/^Presupuesto total/i.test(x.ind))||{}).valor);
+  const estado=P.estado.map(x=>/^Ingresos perdidos por fallas/i.test(x.ind)?{ind:x.ind,valor:presup?(Pl.ing/presup).toFixed(1)+'x':'–'}:x);
+  const w=rg.sem,mesN=MESES[+planF.mes.slice(5)-1];
+  return Object.assign({},P,{kpis,ranking,estado,categorias:grupo(cats,4),turnos:grupo(['A','B','C'],2),total:{paros:fmt(Pl.ev),horas:hS(Pl.h),ciclos:fmt(Pl.cic),ingresos:lS(Pl.ing)},
+    periodo:`Periodo: ${dmy(desde)} al ${dmy(hasta<desde?desde:hasta)} · ${w?`Semana ${w.n} de ${mesN.toLowerCase()}`:mesN+' '+planF.mes.slice(0,4)}`,_filtro:true,_sinParos:P.ranking.length-ranking.length})}
+function planFiltrosHTML(P){if(!Array.isArray(P.paros)||!P.paros.length)return '';
+  const ms=[...new Set(P.paros.map(r=>r[1].slice(0,7)))].sort().reverse(),hoy=plHoy(),ab=m=>MESES[+m.slice(5)-1].slice(0,3).toLowerCase();
+  const ws=planF.mes?plSemanas(planF.mes):[];
+  return `<div class="filters s12" style="margin:0"><div class="f"><label for="plm">Periodo</label><select id="plm"><option value="">Acumulado general</option>${ms.map(m=>`<option value="${m}" ${m===planF.mes?'selected':''}>${MESES[+m.slice(5)-1]} ${m.slice(0,4)}</option>`).join('')}</select></div>
+   ${planF.mes?`<div class="f" style="flex:1 1 340px"><label>Semana del mes</label><div class="subtabs" style="margin:0"><button data-plw="" aria-pressed="${!planF.sem}">Todo el mes</button>${ws.map(w=>`<button data-plw="${w.desde}" aria-pressed="${planF.sem===w.desde}" ${w.desde>hoy?'disabled style="opacity:.45;cursor:default"':''} title="Del ${dmy(w.desde)} al ${dmy(w.hasta)}">Sem ${w.n} · ${w.d1===w.d2?w.d1:w.d1+'–'+w.d2} ${ab(planF.mes)}</button>`).join('')}</div></div>`:''}
+   <div class="sp"><button class="btn small ghost" id="plRst" ${planF.mes?'':'disabled style="opacity:.5"'} title="Quitar el filtro y ver todo el acumulado">Ver acumulado general</button></div></div>`}
 async function renderPlan(fresco){const m=$('#main');
   if(!PLAN||fresco||Date.now()-PLAN._t>5*60e3){
     if(!ONLINE){m.innerHTML='<p class="note">El plan correctivo se consulta en línea; no está disponible en la demostración.</p>';return}
@@ -1007,7 +1042,7 @@ async function renderPlan(fresco){const m=$('#main');
     try{const j=await api('plan',{fresco:!!fresco});if(!j.ok)throw new Error(j.error||'error');PLAN=j;PLAN._t=Date.now()}
     catch(e){if(e.message==='sesion')return;m.innerHTML=`<p class="note">No se pudo leer el plan de acciones: ${esc(e.message==='red'?'sin conexión':e.message)}.</p><button class="btn ghost small" id="plRe">Intentar de nuevo</button>`;$('#plRe').onclick=()=>renderPlan(true);return}
     if(tab!=='plan')return}
-  const P=PLAN,K=k=>P.kpis.find(x=>x.ind.toLowerCase().startsWith(k.toLowerCase()))||{};
+  const P=planVista(PLAN),K=k=>P.kpis.find(x=>x.ind.toLowerCase().startsWith(k.toLowerCase()))||{};
   const E=k=>(P.estado.find(x=>x.ind.toLowerCase().startsWith(k.toLowerCase()))||{}).valor||'0';
   const kt=(lbl,k,hint)=>{const x=K(k);return `<div class="card s3 tile-k kc" style="border-top-color:var(--accent)"><span class="l">${lbl}</span><span class="v num">${esc(x.plan||'–')}</span><span class="l">${hint||`de ${esc(x.todos||'–')} en todos los paros${x.pct?' · '+esc(x.pct)+' por fallas del plan':''}`}</span></div>`};
   const fases=[['Diagnóstico',+E('En fase 1'),'bad'],['Acción local',+E('En fase 2'),'warn'],['Solución definitiva',+E('En fase 3'),'blue'],['Cerradas',+E('Cerradas'),'ok']],totF=fases.reduce((s,f)=>s+f[1],0)||1;
@@ -1025,6 +1060,7 @@ async function renderPlan(fresco){const m=$('#main');
   m.innerHTML=`<div class="grid">
    <section class="card s12 plhero"><div><span class="pill ok" style="background:var(--yellow);color:#12130F">Planta de bloques</span><h2>Plan de acciones correctivas</h2><p class="note">${esc(P.periodo.replace(/\s*·\s*Fuente.*$/,''))}</p></div>
     <div class="plact"><span class="note">Leído ${esc((P.leido||'').slice(11))}</span><button class="btn ghost small" id="plRef">Actualizar</button>${can('bd')?`<a class="btn ghost small" href="${esc(P.url)}" target="_blank" rel="noopener">Abrir el plan</a>`:''}</div></section>
+   ${planFiltrosHTML(PLAN)}
    ${kt('Horas de paro por fallas del plan','Horas de paro')}${kt('Ciclos perdidos','Ciclos perdidos')}${kt('Ingresos perdidos','Ingresos perdidos (')}${kt('Horas de paro por día','Horas de paro promedio')}
    <section class="card s6"><h3>Avance del plan</h3><p class="cap">${esc(E('Fallas recurrentes'))} fallas recurrentes en seguimiento</p>
     <div class="plfases">${fases.map(f=>`<i class="${f[2]}" style="flex:${f[1]||0}" title="${f[0]}: ${f[1]}"></i>`).join('')}</div>
@@ -1033,10 +1069,14 @@ async function renderPlan(fresco){const m=$('#main');
      <div><b>${esc(E('Ingresos perdidos por fallas'))}</b><span class="note"> lo perdido en paros frente al presupuesto del plan</span></div><div><b>${esc(K('Tiempo programado').plan||'–')}</b><span class="note"> del tiempo programado se perdió en paros</span></div></div></section>
    <section class="card s6"><h3>Dónde se pierde el tiempo</h3><p class="cap">Horas de paro por categoría (todos los paros)</p>${tablaBar(P.categorias)}<h3 style="margin-top:16px">Por turno</h3>${tablaBar(P.turnos,'Turno')}</section>
    <section class="card s12"><div class="ih"><h3>Fallas del plan, de mayor a menor impacto</h3>${info('Ordenadas por horas de paro. Toque una falla para ver el diagnóstico, la acción local, la solución definitiva y las decisiones pendientes. «Paro diario» compara las horas de paro por día antes y después del último mantenimiento.')}</div>
-    <ol class="plist">${P.ranking.map(fila).join('')}</ol>
+    ${P._filtro?`<p class="cap">Solo los paros del periodo elegido. La fase, el atraso y el presupuesto son los del plan a hoy.</p>`:''}<ol class="plist">${P.ranking.map(fila).join('')||'<li class="note" style="padding:12px 0">No hay paros de fallas del plan en este periodo.</li>'}</ol>
+    ${P._filtro&&P._sinParos?`<p class="note" style="margin-top:6px">${P._sinParos} ${P._sinParos===1?'falla del plan no tuvo':'fallas del plan no tuvieron'} paros en este periodo.</p>`:''}
     ${P.total?`<p class="note" style="margin-top:10px">Total fallas del plan: <b>${esc(P.total.paros)}</b> paros · <b>${esc(P.total.horas)}</b> · ${esc(P.total.ciclos)} ciclos · ${esc(P.total.ingresos)} en ingresos perdidos.</p>`:''}</section>
    <p class="note s12">Fuente: plan de acciones correctivas (Google Sheets), conectado al registro de paros de esta app. El plan se actualiza en el Sheets; aquí se consulta.</p></div>`;
   $('#plRef').onclick=()=>renderPlan(true);
+  const plm=$('#plm');if(plm){plm.onchange=e=>{planF={mes:e.target.value,sem:''};planAbierto=null;renderPlan()};
+    m.querySelectorAll('[data-plw]').forEach(b=>b.onclick=()=>{if(b.disabled)return;planF.sem=b.dataset.plw;planAbierto=null;renderPlan()});
+    $('#plRst').onclick=()=>{planF={mes:'',sem:''};planAbierto=null;renderPlan();toast('Mostrando el acumulado general.')}}
   m.querySelectorAll('[data-pl]').forEach(b=>b.onclick=()=>{planAbierto=planAbierto===b.dataset.pl?null:b.dataset.pl;const y=scrollY;renderPlan();scrollTo(0,y)});
   m.querySelectorAll('.vt,.info').forEach(x=>{});
 }
