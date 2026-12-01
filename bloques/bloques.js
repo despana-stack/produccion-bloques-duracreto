@@ -10,7 +10,7 @@ async function api(action,payload={}){let r;try{r=await fetch(API_URL,{method:'P
 async function cargarDatos(){const j=await api('data');SEED=j.seed;initCat();loadDB();lastLoad=Date.now();if(j.user){S=Object.assign({},S,j.user);store.set(SS,S)}guardarCache(j)}
 /* Rendimiento (23-nov): lo último cargado se guarda en este dispositivo (por usuario). Al entrar o cambiar de sección se muestra al instante
  * y se actualiza en segundo plano. ⟳, deslizar hacia abajo y recargar la página siempre traen todo del servidor (cargaForzada). */
-const CK='dc_bloques_cache_v1',CACHES=['dc_bloques_cache_v1','dc_pref_cache_v1','dc_ruta_cache_v1'],FRESCO=300000;
+const CK='dc_bloques_cache_v1',CACHES=['dc_bloques_cache_v1','dc_pref_cache_v1','dc_ruta_cache_v1','dc_trit_cache_v1'],FRESCO=300000;
 function guardarCache(j){if(!S||!j||!j.seed)return;try{localStorage.setItem(CK,JSON.stringify({u:S.u,t:Date.now(),seed:j.seed,user:j.user||null}))}catch(e){try{localStorage.removeItem(CK)}catch(_){}}}
 function leerCache(){const c=store.get(CK);return c&&S&&c.u===S.u&&c.seed?c:null}
 let refrescando=false;
@@ -139,7 +139,7 @@ const MOD='dc_plataforma_modulo';
 const MODULOS=[
  {id:'bloques',nom:'Bloques',letra:'B',col:'#F9D600',ink:'#12130F',listo:true},
  {id:'ruta',nom:'Despachos',nomLargo:'Despachos · Programación, entregas e inventario',letra:'D',col:'#F49A29',ink:'#12130F',listo:true,href:'ruta.html'},
- {id:'trituracion',nom:'Trituración',nomLargo:'Trituración de agregados',letra:'T',col:'#F49A29',ink:'#12130F',listo:false,
+ {id:'trituracion',nom:'Trituración',nomLargo:'Trituración de agregados',letra:'T',col:'#F49A29',ink:'#12130F',listo:true,href:'trituracion.html',/* activo desde 1-dic-2026 */
   tit:'¡Calma, que aquí no se tritura la paciencia!',txt:'No hay prisa: Diego y su equipo están picando piedra (literalmente) para que la plataforma de Trituración de agregados esté disponible lo antes posible.'},
  {id:'concreto',nom:'Concreto',letra:'C',col:'#A0A19F',ink:'#12130F',listo:false,
   tit:'El buen concreto no se apura',txt:'Todo concreto necesita su tiempo de fraguado, y esta plataforma también. Diego y su equipo están trabajando duro para que Concreto esté disponible lo antes posible.'},

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Trituración · Duracreto 360</title>
+<meta name="theme-color" content="#12130F">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/favicon-32.png">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font-size:14px}img{max-width:100%}[hidden]{display:none!important}</style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
+<script src="config.js"></script>
+<!--
+  DURACRETO 360 · Módulo TRITURACIÓN DE AGREGADOS (página propia, como prefabricados.html)
+  Estado 1-dic-2026: primera versión (chat «Trituración»). Decisiones: claude/decisiones-trituracion.md
+  Reglas de plataforma (no cambiar sin el chat de Núcleo):
+   - Misma sesión que Duracreto 360 («dc_bloques_sesion_v2»): sin sesión o sin rol en Trituración → vuelve a ./
+   - Rol del módulo = S.negocios.trituracion. Planta = S.plantas.trituracion
+   - Backend: mismo API_URL; acciones con prefijo «trit_» (Trituracion.gs). Base propia: BD_Control_Trituracion
+   - Logos: reutiliza prefabricados/imagenes.js (LOGO_D/LOGO_L). Estilos: copia de prefabricados.css + lo propio al final
+-->
+<link rel="stylesheet" href="trituracion/trituracion.css">
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" class="toast" hidden></div>
+<div id="modal" class="modal" hidden></div>
+<script src="comun/comun.js"></script>
+<script src="prefabricados/imagenes.js"></script>
+<script src="trituracion/trituracion.js"></script>
+</body>
+</html>
