@@ -1,5 +1,5 @@
 /* Trituración de agregados · lógica de la página (módulo de Duracreto 360)
-   1-dic-2026, chat «Trituración». Decisiones: claude/decisiones-trituracion.md · Mapa: claude/mapa-codigo.md
+   1-dic-2026, chat «Trituración» · 2-dic: carga a tolva por hora, producción del día, campana de paro, horas a. m./p. m. y envío en segundo plano. Decisiones: claude/decisiones-trituracion.md · Mapa: claude/mapa-codigo.md
    Armazón (menú, sesión, caché, tema) copiado de prefabricados.js para que se vea y funcione igual. */
 
 /* ===================== Conexión con Duracreto 360 (misma sesión, mismos usuarios) ===================== */
@@ -66,6 +66,8 @@ const IC={reg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
  ok:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg>',
  moon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 13A9 9 0 1111 3a7 7 0 0010 10z"></path></svg>',
  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"></path><path d="M5 10v10h14V10"></path></svg>',
+ bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.7 21a2 2 0 01-3.4 0"></path></svg>',
+ tolva:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18l-6 8v6l-6 3v-9z"></path></svg>',
  out:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"></path></svg>'};
 const bz=(l,bg,c)=>`<span class="bz" style="background:${bg};color:${c}" aria-hidden="true">${l}</span>`;
 
@@ -82,17 +84,12 @@ function turnoAhora(planta){const f=D.hoy,m=minOf(D.ahora);
 function ultimoTurnoTerminado(planta){const ahora=D.hoy+' '+D.ahora,lista=[];
   for(let k=-3;k<=0;k++){const f=addD(D.hoy,k);turnosDe(planta,f).forEach(t=>{const fin=minOf(t.i)>minOf(t.f)?addD(f,1)+' '+t.f:f+' '+t.f;if(fin<=ahora)lista.push({fecha:f,t,fin})})}
   return lista.sort((a,b)=>a.fin<b.fin?-1:1).pop()||null}
-const repDe=(f,pl,t)=>D.rep.find(r=>r.f===f&&r.pl===pl&&r.t===t);
-const cubierto=(f,pl,t)=>D.rep.some(r=>r.f===f&&r.pl===pl&&r.t.split(' + ').includes(t)); // el histórico del sheet trae «Turno 1 + Turno 2» en un solo reporte
 const paroAbierto=pl=>D.paros.find(p=>p.est==='Abierto'&&p.pl===pl);
 const habil=f=>{const dw=dOf(f).getDay(),s=String(D.cfg.dias||'Lun-Sáb').toLowerCase();if(/lun-vie/.test(s))return dw>=1&&dw<=5;if(/lun-dom|todos/.test(s))return true;return dw>=1&&dw<=6};
 function diasHabiles(f0,f1){let n=0;for(let d=f0;d<=f1;d=addD(d,1))if(habil(d))n++;return n}
 const metaDia=f=>{const ym=f.slice(0,7);return D.cfg.meta/Math.max(1,diasHabiles(ym+'-01',finMes(ym)))};
 const equilDia=f=>{const ym=f.slice(0,7);return D.cfg.equil/Math.max(1,diasHabiles(ym+'-01',finMes(ym)))};
 const suma=(a,k)=>a.reduce((s,x)=>s+(Number(x[k])||0),0);
-/* Rendimiento de un conjunto de reportes: m³ por hora de alimentación, solo de los reportes que tienen horas */
-function rend(reps){const c=reps.filter(r=>r.ha!==null&&r.ha>0);const h=suma(c,'ha'),m=suma(c,'m3');
-  const cap=c.reduce((s,r)=>s+r.ha*((plantaDe(r.pl)||{}).cap||0),0);return{h,m,mh:h?m/h:0,cap:h?cap/h:0,rel:cap?m/cap:0,n:c.length}}
 const relPill=r=>`<span class="pill ${r>=.95?'ok':r>=.8?'warn':'bad'}">${Math.round(r*100)}% de la capacidad</span>`;
 const tipoCorto=t=>t==='Mecánica · equipo de trituración'?'Mecánica · trituración':t==='Mecánica · equipo amarillo'?'Mecánica · equipo amarillo':t;
 
@@ -106,7 +103,10 @@ function negociosMenu(){const n=Object.assign({},S.negocios||{}),out=[];
   if(n.concreto)out.push({id:'concreto',nom:'Concreto',l:'C',bg:'#A0A19F',c:'#12130F',prox:true});
   if(S.ruta)out.push({id:'ruta',nom:'Despachos',l:'D',bg:'#F49A29',c:'#12130F',ir:()=>{location.href='ruta.html'}});
   return out}
-function render(){
+/* Reloj en vivo (hora de Honduras): la app puede quedar abierta horas, así que «ahora» no puede ser la hora en que se cargaron los datos */
+function tic(){if(!D)return;try{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Tegucigalpa',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).reduce((o,x)=>(o[x.type]=x.value,o),{});
+  const h=p.year+'-'+p.month+'-'+p.day,a=p.hour+':'+p.minute;if(h>=D.hoy){D.hoy=h;D.ahora=a}}catch(e){}}
+function render(){tic();
   const T=tabs();if(!T.length){$('#app').innerHTML='<div class="empty">Su usuario no tiene secciones en Trituración.</div>';return}
   if(!T.find(x=>x[0]===tab))tab=T[0][0];store.set(TABK,tab);
   const secc=T.find(x=>x[0]===tab)[1],negs=negociosMenu(),fijo=menuFijo(),varios=negs.length>1;
@@ -145,7 +145,7 @@ function conectarMenu(){
   $('#mThm').onclick=()=>{store.set(THM,temaActual()==='dark'?'light':'dark');aplicarTema();render()};
   $('#mHome').onclick=()=>{location.href='./'};
   $('#mOut').onclick=()=>{api('logout').catch(()=>{});store.del(SS);store.del(CK);location.replace('./')};
-  $('#refb').onclick=async()=>{if(view!=='home'&&!confirm('Se borrará lo que lleva escrito en el formulario. ¿Actualizar?'))return;$('#refb').classList.add('spin');try{await recargar()}catch(e){toast(e.message)}view='home';render()};
+  $('#refb').onclick=async()=>{if(view!=='home'&&!confirm('Se borrará lo que lleva escrito en el formulario. ¿Actualizar?'))return;procesarCola();$('#refb').classList.add('spin');try{await recargar()}catch(e){toast(e.message)}view='home';render()};
 }
 let _esc=escritorio();addEventListener('resize',()=>{clearTimeout(window._rt);window._rt=setTimeout(()=>{if(!D||escritorio()===_esc)return;_esc=escritorio();menuAbierto=false;if(view==='home')render();else document.documentElement.classList.toggle('mnu-fijo',menuFijo())},200)});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&menuAbierto&&!escritorio())abrirMenu(false)});
@@ -155,195 +155,309 @@ function conectarPlanta(fn){document.querySelectorAll('[data-pl]').forEach(b=>b.
 const plTxt=()=>PL||'Ambas plantas';
 const estPlanta=p=>p.est==='Operando'?'<span class="pill ok">Operando</span>':`<span class="pill bad">${esc(p.est)}${p.estD?' desde '+dm(p.estD):''}</span>`;
 
+/* ===================== Envío en segundo plano =====================
+ * Al tocar Guardar el registro entra a una cola en el teléfono, se ve al instante y se envía solo (con reintentos si no hay señal).
+ * El servidor no duplica: cada registro lleva «cid». Lo pendiente se vuelve a aplicar encima de cada actualización hasta que llega. */
+const QK='dc_trit_cola_v1';
+let COLA=(store.get(QK)||[]).filter(x=>S&&x.u===S.u),ENVIANDO=false,FALLOS=[];
+const nuevoCid=()=>'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+function guardarCola(){store.set(QK,COLA)}
+function encolar(accion,rec,desc){rec.cid=rec.cid||nuevoCid();const it={cid:rec.cid,accion,rec,desc,u:S.u,t:Date.now()};COLA.push(it);guardarCola();aplicar(it);pintarCola();setTimeout(procesarCola,50);return rec.cid}
+async function procesarCola(){if(ENVIANDO||!COLA.length)return;ENVIANDO=true;pintarCola();let hubo=false;
+  try{while(COLA.length){const it=COLA[0];let j;
+    try{j=await api(it.accion,{rec:it.rec})}catch(e){if(e.message==='sesion')return;it.n=(it.n||0)+1;guardarCola();break}
+    COLA.shift();guardarCola();hubo=true;
+    if(!j.ok){FALLOS.push({desc:it.desc,error:j.error||'Error',t:Date.now()});toast('No se guardó '+it.desc+': '+(j.error||'error'))}}}
+  finally{ENVIANDO=false;pintarCola()}
+  if(hubo)refrescoFondo()}
+setInterval(()=>{if(COLA.length)procesarCola()},20000);addEventListener('online',()=>procesarCola());
+function pintarCola(){let el=$('#colaDc');if(!el){el=document.createElement('button');el.id='colaDc';el.className='cola';el.onclick=()=>{procesarCola();toast(COLA.length?'Enviando '+COLA.length+' registro'+(COLA.length>1?'s':'')+'…':'Todo enviado')};document.body.appendChild(el)}
+  el.hidden=!COLA.length;el.innerHTML=COLA.length?`<span class="dot ${ENVIANDO?'spin':''}"></span>${ENVIANDO?'Guardando':'Pendiente'} ${COLA.length} registro${COLA.length>1?'s':''}${!ENVIANDO&&COLA[0].n?' · sin señal, se reintenta solo':''}`:''}
+const plN=n=>plantaDe(n)||{cubA:2.4,cubC:2.4};
+const causaDe=id=>D.causas.find(c=>c.id===id);
+/* Efecto local de cada registro (lo mismo que hará el servidor, para verlo al instante) */
+function aplicar(it){if(!D)return;const r=it.rec;
+  if(it.accion==='trit_carga'){if(D.alim.some(x=>x.cid===r.cid))return;const l=rel(r.fin,(turnosDe(r.planta,r.fecha).find(t=>t.t===r.turno)||{i:r.ini}).i)-rel(r.ini,(turnosDe(r.planta,r.fecha).find(t=>t.t===r.turno)||{i:r.ini}).i);
+    D.alim.push({id:r.cid,cid:r.cid,f:r.fecha,pl:r.planta,t:r.turno,i:r.ini,fin:r.fin,min:l,cub:Number(r.cubetas),m3:Number(r.cubetas)*plN(r.planta).cubA,op:r.operador,u:S.u,n:S.nombre,pend:true})}
+  else if(it.accion==='trit_carga_quitar'){D.alim=D.alim.filter(x=>x.id!==r.id&&x.cid!==r.id)}
+  else if(it.accion==='trit_prod'){if(D.rep.some(x=>x.cid===r.cid))return;const c=plN(r.planta).cubC;
+    const old=D.rep.filter(x=>x.f===r.fecha&&x.pl===r.planta).map(x=>x.r);D.rep=D.rep.filter(x=>!old.includes(x.r));D.prod=D.prod.filter(x=>!old.includes(x.r));
+    const its=r.items.map(i=>({r:r.cid,f:r.fecha,pl:r.planta,t:'Día',id:i.id,c:i.cub!==undefined?Number(i.cub):null,q:i.cub!==undefined?Number(i.cub)*c:Number(i.m3)}));
+    D.prod.push(...its);D.rep.push({r:r.cid,cid:r.cid,f:r.fecha,pl:r.planta,t:'Día',op:r.operador,n:S.nombre,m3:suma(its,'q'),obs:r.obs||'',pend:true})}
+  else if(it.accion==='trit_paro'){if(D.paros.some(x=>x.cid===r.cid))return;const c=causaDe(r.causa);
+    D.paros.push({id:r.cid,cid:r.cid,f:r.fecha,pl:r.planta,t:(turnoEn(r.planta,r.fecha,r.ini)||{t:''}).t,tp:c?c.tp:'',c:c?c.n:'',e:r.equipo||'',i:r.ini,fin:'',m:0,tx:r.texto||'',n:S.nombre,est:'Abierto',o:'Aviso',pend:true})}
+  else if(it.accion==='trit_paro_det'){const p=paroRef(r.ref);if(!p)return;const c=causaDe(r.causa);if(c){p.c=c.n;p.tp=c.tp}if(r.equipo)p.e=r.equipo;if(r.texto)p.tx=r.texto}
+  else if(it.accion==='trit_cerrar'){const p=paroRef(r.ref);if(!p)return;const c=causaDe(r.causa);Object.assign(p,{f:r.fecha,i:r.ini,fin:r.fin,ff:r.fechaFin,m:minEntre(r.fecha,r.ini,r.fechaFin,r.fin),est:'Cerrado',e:r.equipo||p.e,tx:r.texto||p.tx},c?{c:c.n,tp:c.tp}:{})}
+  else if(it.accion==='trit_paro_rep'){if(D.paros.some(x=>x.cid===r.cid))return;const c=causaDe(r.causa),ff=minOf(r.fin)>minOf(r.ini)?r.fecha:addD(r.fecha,1);
+    D.paros.push({id:r.cid,cid:r.cid,f:r.fecha,pl:r.planta,t:(turnoEn(r.planta,r.fecha,r.ini)||{t:''}).t,tp:c.tp,c:c.n,e:r.equipo||'',i:r.ini,fin:r.fin,ff,m:minEntre(r.fecha,r.ini,ff,r.fin),tx:r.texto||'',n:S.nombre,est:'Cerrado',o:'Reportado',pend:true})}}
+function aplicarCola(){COLA.forEach(aplicar)}
+/* Fecha de calendario en que empezó un paro (un paro del Turno 2 después de medianoche pertenece al turno del día anterior) */
+function fechaReal(x){const t=turnosDe(x.pl,x.f).find(t=>t.t===x.t);return t&&minOf(t.i)>minOf(t.f)&&minOf(x.i)<minOf(t.i)?addD(x.f,1):x.f}
+const paroRef=ref=>D.paros.find(p=>p.id===ref||(p.cid&&p.cid===ref));
+const minEntre=(f0,i,f1,f)=>Math.round((dOf(f1)-dOf(f0))/864e5)*1440+minOf(f)-minOf(i);
+/* Turno al que pertenece una hora de una fecha */
+function turnoEn(planta,fecha,hm){const m=minOf(hm);for(const t of turnosDe(planta,fecha)){const r=(m-minOf(t.i)+1440)%1440;if(r<largo(t.i,t.f)&&!(minOf(t.i)>minOf(t.f)&&m<minOf(t.f)))return t}return turnosDe(planta,fecha)[0]||null}
+
+/* ===================== Hora con a. m. / p. m. (en Honduras se usa así; el reloj del teléfono a veces muestra 24 h) ===================== */
+const p2=n=>String(n).padStart(2,'0');
+function horaCtl(id,hm,lbl){const v=hm?minOf(hm):NaN,has=!isNaN(v),h=has?Math.floor(v/60):Number(D.ahora.slice(0,2)),m=has?v%60:null;
+  const mins=[];for(let i=0;i<60;i+=5)mins.push(i);if(m!==null&&!mins.includes(m)){mins.push(m);mins.sort((a,b)=>a-b)}
+  return`<div class="hctl" id="${id}" role="group" aria-label="${esc(lbl||'Hora')}"><select data-hh aria-label="Hora"><option value="">Hora</option>${[12,1,2,3,4,5,6,7,8,9,10,11].map(x=>`<option value="${x}" ${has&&(h%12||12)===x?'selected':''}>${x}</option>`).join('')}</select><span>:</span>
+   <select data-mm aria-label="Minutos"><option value="">min</option>${mins.map(x=>`<option value="${x}" ${m===x?'selected':''}>${p2(x)}</option>`).join('')}</select>
+   <select data-ap aria-label="a. m. o p. m."><option value="am" ${h<12?'selected':''}>a. m.</option><option value="pm" ${h>=12?'selected':''}>p. m.</option></select></div>`}
+function leerHora(id){const c=$('#'+id);if(!c)return'';const h=c.querySelector('[data-hh]').value,m=c.querySelector('[data-mm]').value,ap=c.querySelector('[data-ap]').value;if(!h||m==='')return'';return p2(Number(h)%12+(ap==='pm'?12:0))+':'+p2(m)}
+function ponerHora(id,hm){const c=$('#'+id);if(!c||!hm)return;const v=minOf(hm),h=Math.floor(v/60),m=v%60,mm=c.querySelector('[data-mm]');
+  if(![...mm.options].some(o=>o.value===String(m))){const o=document.createElement('option');o.value=m;o.textContent=p2(m);mm.appendChild(o)}
+  c.querySelector('[data-hh]').value=String(h%12||12);mm.value=String(m);c.querySelector('[data-ap]').value=h<12?'am':'pm'}
+const alCambiarHora=(id,fn)=>{const c=$('#'+id);c&&c.addEventListener('change',fn)};
+const ahoraRedondo=()=>{const m=minOf(D.ahora);return hmOf(m-m%5)};
+
 /* ===================== Registro ===================== */
 function renderRegistro(){
-  if(view==='turno')return formTurno();if(view==='paro')return formParo();if(view==='cerrar')return formCerrar();
-  const h=Number(D.ahora.slice(0,2)),abiertos=D.plantas.map(p=>paroAbierto(p.n)).filter(Boolean);
-  const faltan=can('prod')?operando().map(p=>{const u=ultimoTurnoTerminado(p.n);return u&&!cubierto(u.fecha,p.n,u.t.t)&&!D.paros.some(x=>x.f===u.fecha&&x.pl===p.n&&x.t===u.t.t&&x.tp!=='Preventivo'&&x.est==='Cerrado'&&x.m>=largo(u.t.i,u.t.f))?{p,u}:null}).filter(Boolean):[];
-  const reps=D.rep.slice().sort((a,b)=>(b.f+b.ti).localeCompare(a.f+a.ti)).slice(0,5);
+  if(view==='carga')return formCarga();if(view==='prodq')return formProdDia();if(view==='prod')return formProd();if(view==='paro')return formParoRep();if(view==='cerrar')return formCerrar();
+  const h=Number(D.ahora.slice(0,2)),ay=diaAnteriorHabil();
+  const avisos=[];
+  if(can('prod'))operando().forEach(p=>{
+    if(ay&&!D.rep.some(r=>r.f===ay&&r.pl===p.n))avisos.push(`Falta la producción del ${diaN(ay)} ${dmy(ay)} de ${esc(p.n)}.`);
+    const ta=turnoAhora(p.n);if(ta){const cs=D.alim.filter(a=>a.f===ta.fecha&&a.pl===p.n&&a.t===ta.t.t),ult=cs.reduce((m,a)=>Math.max(m,rel(a.fin,ta.t.i)),-1),ya=rel(D.ahora,ta.t.i);
+      if(ult>=0&&ya-ult>75)avisos.push(`${esc(corto(p.n))} · ${esc(ta.t.t)}: la última carga a tolva llega hasta las ${h12(hmOf(minOf(ta.t.i)+ult))}.`);
+      else if(ult<0&&ya>(ta.t.prev?D.cfg.prevMax:0)+60)avisos.push(`${esc(corto(p.n))} · ${esc(ta.t.t)}: todavía no hay carga a tolva en este turno.`)}});
+  const hoyCargas=D.alim.filter(a=>a.f>=addD(D.hoy,-1)).sort((a,b)=>(b.f+b.t+String(rel(b.i,'00:00')).padStart(5,'0')).localeCompare(a.f+a.t+String(rel(a.i,'00:00')).padStart(5,'0'))).slice(0,6);
   $('#main').innerHTML=`<div class="col"><div class="hello"><h2>${h<12?'Buenos días':h<18?'Buenas tardes':'Buenas noches'}, ${esc(String(S.nombre||'').split(/\s+/)[0])}</h2>
-   <p>Trituración ${esc(D.sitio)} · ${diaN(D.hoy)} ${dmy(D.hoy)}</p></div>
-   ${faltan.map(x=>`<div class="warnbox">Falta el reporte de ${esc(x.p.n)} · ${esc(x.u.t.t)} del ${diaN(x.u.fecha)} ${dmy(x.u.fecha)}.</div>`).join('')}
+   <p>Trituración ${esc(D.sitio)} · ${diaN(D.hoy)} ${dmy(D.hoy)} · ${h12(D.ahora)}</p></div>
+   ${FALLOS.map((f,i)=>`<div class="warnbox bad">No se guardó ${esc(f.desc)}: ${esc(f.error)} <button class="lnk" data-xf="${i}">Entendido</button></div>`).join('')}
+   ${avisos.map(a=>`<div class="warnbox">${a}</div>`).join('')}
    <div class="pstate">${D.plantas.map(p=>{const a=paroAbierto(p.n),ta=p.est==='Operando'?turnoAhora(p.n):null;
-     return`<div class="pst ${a?'bad':''}" style="--pc:${colPl(p.n)}"><div class="h"><b>${esc(p.n)}</b>${a?'<span class="pill bad">En paro</span>':estPlanta(p)}</div>
-      <span class="note">${a?`${esc(a.c)}${a.e?' · '+esc(a.e):''} desde las ${h12(a.i)}${a.f!==D.hoy?' del '+dm(a.f):''} · avisó ${esc(a.n.split(' ')[0])}`:ta?`${esc(ta.t.t)} · ${h12(ta.t.i)} a ${h12(ta.t.f)}`:p.est==='Operando'?'Fuera de turno':'No se reporta mientras esté en reparación'}</span>
-      ${a&&can('paro')?`<button class="btn small dark" data-cerrar="${a.id}">Terminar paro</button>`:''}</div>`}).join('')}</div>
+     return`<div class="pst ${a?'bad':''}" style="--pc:${colPl(p.n)}"><div class="h"><b>${esc(p.n)}</b>${a?'<span class="pill parado"><i></i>En paro</span>':estPlanta(p)}</div>
+      <span class="note">${a?`${a.c?esc(a.c):'Causa por definir'}${a.e?' · '+esc(a.e):''} · desde las ${h12(a.i)}${a.f!==D.hoy?' del '+dm(a.f):''} · avisó ${esc(String(a.n).split(' ')[0])}`:ta?`${esc(ta.t.t)} · ${h12(ta.t.i)} a ${h12(ta.t.f)}`:p.est==='Operando'?'Fuera de turno':'No se reporta mientras esté en reparación'}</span>
+      ${can('paro')?(a?`<button class="btn small dark" data-cerrar="${esc(a.id)}">Terminar paro</button>`:p.est==='Operando'?`<button class="bell" data-bell="${esc(p.n)}" aria-label="Avisar paro en ${esc(p.n)}">${IC.bell}<span>Avisar paro</span></button>`:''):''}</div>`}).join('')}</div>
    <div class="tiles">
-    ${can('prod')?`<button class="tile t1" data-f="turno"><div class="ic">${IC.turno}</div><div><b>Reporte de turno</b><span>Producción por pila, horas de alimentación y paros del turno</span></div></button>`:''}
-    ${can('paro')?`<button class="tile t4" data-f="paro"><div class="ic">${IC.paro}</div><div><b>Avisar paro</b><span>Avisa en el momento al jefe de planta y a la gerencia</span></div></button>`:''}
+    ${can('prod')?`<button class="tile t1" data-f="carga"><div class="ic">${IC.tolva}</div><div><b>Carga a tolva</b><span>Cubetas de material integral, cada hora</span></div></button>
+    <button class="tile t5" data-f="prodq"><div class="ic">${IC.turno}</div><div><b>Producción del día</b><span>Producto terminado por pila, una vez al día</span></div></button>`:''}
+    ${can('paro')?`<button class="tile t4" data-f="paro"><div class="ic">${IC.paro}</div><div><b>Reportar paro</b><span>Un paro que ya pasó: inicio, fin y causa</span></div></button>`:''}
     <div class="tile t3 prox-t" aria-disabled="true"><div class="ic">${IC.diesel}</div><div><b>Diésel</b><span>Despachos del camión cisterna por equipo</span></div><span class="prox">Próximamente</span></div>
    </div>
-   <div class="recent"><h3>Últimos reportes de turno</h3><ul>${reps.length?reps.map(r=>`<li><span>${dm(r.f)} · ${corto(r.pl)} · ${esc(r.t)}<br><span class="note">${esc(r.op)}</span></span><b class="num">${fmt(r.m3)} m³</b></li>`).join(''):'<li><span>Todavía no hay reportes.</span></li>'}</ul></div></div>`;
-  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{view=b.dataset.f;render()});
+   <div class="recent"><h3>Últimas cargas a tolva</h3><ul>${hoyCargas.length?hoyCargas.map(a=>`<li><span>${dm(a.f)} · ${corto(a.pl)} · ${h12(a.i)} a ${h12(a.fin)}<br><span class="note">${esc(a.op)}${a.pend?' · enviando…':''}</span></span><b class="num">${fmt(a.cub)} cub.</b></li>`).join(''):'<li><span>Todavía no hay cargas en la app.</span></li>'}</ul></div></div>`;
+  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{view=b.dataset.f;F=null;render()});
   document.querySelectorAll('[data-cerrar]').forEach(b=>b.onclick=()=>{PAROSEL=b.dataset.cerrar;view='cerrar';render()});
+  document.querySelectorAll('[data-bell]').forEach(b=>b.onclick=()=>campana(b.dataset.bell));
+  document.querySelectorAll('[data-xf]').forEach(b=>b.onclick=()=>{FALLOS.splice(Number(b.dataset.xf),1);render()});
 }
+function diaAnteriorHabil(){for(let k=1;k<=7;k++){const f=addD(D.hoy,-k);if(habil(f))return f}return null}
 function formHead(t,s){return`<div class="formhead"><button id="back" type="button" aria-label="Volver">←</button><div><h2>${t}</h2><p>${s}</p></div></div>`}
-function volver(){view='home';render()}
-function marcarErr(k,msg){const f=document.querySelector(`[data-k="${k}"]`);if(f){f.classList.add('err');f.scrollIntoView({behavior:'smooth',block:'center'})}toast(msg)}
+function volver(){view='home';F=null;render()}
+function marcarErr(k,msg){const f=document.querySelector(`[data-k="${k}"]`);if(f){f.classList.add('err');f.scrollIntoView({behavior:'smooth',block:'center'})}toast(msg);return false}
 document.addEventListener('input',e=>{const f=e.target.closest&&e.target.closest('.field.err');if(f)f.classList.remove('err')});
-async function enviar(btn,accion,rec,ok){btn.disabled=true;const t=btn.textContent;btn.textContent='Guardando…';
-  try{const j=await api(accion,{rec});if(!j.ok)throw new Error(j.error||'No se pudo guardar');await recargar();view='home';render();toast(ok(j))}
-  catch(e){if(e.message!=='sesion'){toast(e.message);btn.disabled=false;btn.textContent=t}}}
+document.addEventListener('change',e=>{const f=e.target.closest&&e.target.closest('.field.err');if(f)f.classList.remove('err')});
+function listo(msg){view='home';F=null;render();toast(msg)}
 function choice(id,opts,sel){return`<div class="choice-grid" id="${id}">${opts.map(([v,t,s])=>`<button type="button" class="choice" data-v="${esc(v)}" aria-pressed="${v===sel}">${t}${s?`<small>${s}</small>`:''}</button>`).join('')}</div>`}
 function conectarChoice(fn){document.querySelectorAll('.choice-grid').forEach(g=>g.querySelectorAll('.choice').forEach(c=>c.onclick=()=>{g.querySelectorAll('.choice').forEach(x=>x.setAttribute('aria-pressed','false'));c.setAttribute('aria-pressed','true');fn&&fn(g.id,c.dataset.v)}))}
 const minFecha=()=>can('todas')?'':addD(D.hoy,-D.cfg.diasLider);
+const fechaOk=f=>f&&f<=D.hoy&&(!minFecha()||f>=minFecha());
 const causasOpts=sel=>{const g={};D.causas.filter(c=>c.act&&c.tp!=='Preventivo').forEach(c=>(g[c.tp]=g[c.tp]||[]).push(c));
   return`<option value="">Elija la causa…</option>`+Object.keys(g).map(tp=>`<optgroup label="${esc(tipoCorto(tp))}">${g[tp].map(c=>`<option value="${c.id}" ${c.id===sel?'selected':''}>${esc(c.n)}</option>`).join('')}</optgroup>`).join('')};
+const causaIdDe=n=>(D.causas.find(c=>c.n===n)||{}).id||'';
 const equiposOpts=(pl,sel)=>`<option value="">Sin equipo específico</option>`+D.equipos.filter(e=>!e.pl||e.pl===pl).map(e=>`<option value="${esc(e.id)}" ${e.id===sel?'selected':''}>${esc(e.n)}</option>`).join('');
+const yoPersonal=()=>D.personal.find(x=>x.u&&x.u.toLowerCase()===String(S.u).toLowerCase());
+const opsOpts=sel=>{const ops=D.personal.slice().sort((a,b)=>(a.p==='Operador de controles'?0:1)-(b.p==='Operador de controles'?0:1));return`<option value="">Elija…</option>${ops.map(x=>`<option ${x.n===sel?'selected':''}>${esc(x.n)}</option>`).join('')}${sel&&!ops.some(x=>x.n===sel)?`<option selected>${esc(sel)}</option>`:''}`};
+const plantaDefecto=()=>(operando()[0]||D.plantas[0]).n;
 
-/* ---------- Reporte de turno ---------- */
+/* ---------- Campana: avisa el paro al instante; la causa es opcional ---------- */
+function campana(pl){tic();if(paroAbierto(pl))return toast('Ya hay un paro abierto en '+pl);
+  const ini=D.ahora,cid=encolar('trit_paro',{planta:pl,fecha:D.hoy,ini},'el aviso de paro');render();
+  const md=$('#modal');md.innerHTML=`<div class="mbox" role="dialog" aria-modal="true" aria-labelledby="mdT"><h3 id="mdT">Paro avisado · ${esc(pl)}</h3>
+   <p class="note">Desde las ${h12(ini)}. Ya se avisó al jefe de planta y a la gerencia. Si quiere, diga por qué (también lo puede poner al terminar el paro).</p>
+   <div class="field"><label for="bCausa">Causa</label><select class="in-ctl" id="bCausa">${causasOpts('')}</select></div>
+   <div class="field"><label for="bTx">Qué pasó <span class="note">(opcional)</span></label><input class="in-ctl" id="bTx" placeholder="Ej.: banda desalineada"></div>
+   <div class="btns"><button class="btn ghost" id="bNo">Ahora no</button><button class="btn primary" id="bSi">Listo</button></div></div>`;
+  md.hidden=false;const cerrar=()=>{md.hidden=true;md.innerHTML=''};
+  $('#bNo').onclick=cerrar;md.onclick=e=>{if(e.target===md)cerrar()};
+  $('#bSi').onclick=()=>{const c=$('#bCausa').value,t=$('#bTx').value.trim();if(c||t){encolar('trit_paro_det',{ref:cid,causa:c,texto:t},'la causa del paro');render()}cerrar();toast('Paro avisado')}}
+
+/* ---------- Carga a tolva (cada hora) ---------- */
 let F=null;
-function nuevoForm(){const pl=(operando()[0]||D.plantas[0]).n,u=ultimoTurnoTerminado(pl)||turnoAhora(pl)||{fecha:D.hoy,t:turnosDe(pl,D.hoy)[0]};
-  const yo=D.personal.find(x=>x.u&&x.u.toLowerCase()===String(S.u).toLowerCase());
-  F={fecha:u.fecha,planta:pl,turno:u.t?u.t.t:'',op:yo?yo.n:'',apoyo:[],ia:'',fa:'',cub:'',unidad:store.get(UNK)||'m3',items:{},paros:[],obs:'',prev:null};cargarExistente()}
-function cargarExistente(){const r=repDe(F.fecha,F.planta,F.turno);F.prev=r||null;if(!r)return;
-  F.op=r.op&&!/^Sin dato/.test(r.op)?r.op:F.op;F.apoyo=r.ap?r.ap.split(/,\s*/).filter(Boolean):[];F.ia=r.ia;F.fa=r.fa;F.cub=r.cub===null?'':r.cub;F.obs=/^Tomado|^Paro anotado/.test(r.obs)?'':r.obs;
-  F.items={};D.prod.filter(x=>x.r===r.r).forEach(x=>F.items[x.id]=F.unidad==='cub'&&x.c!==null?x.c:x.q);if(Object.keys(F.items).length&&F.unidad==='cub'&&D.prod.some(x=>x.r===r.r&&x.c===null))F.unidad='m3'}
-function turnoSel(){return turnosDe(F.planta,F.fecha).find(t=>t.t===F.turno)||null}
-function formTurno(){
-  if(!F)nuevoForm();
-  const p=plantaDe(F.planta),ts=turnosDe(F.planta,F.fecha);if(!ts.find(t=>t.t===F.turno)){F.turno=ts.length?ts[0].t:'';cargarExistente()}
-  const t=turnoSel(),ya=D.paros.filter(x=>x.f===F.fecha&&x.pl===F.planta&&x.t===F.turno&&x.o!=='Automático');
-  const ops=D.personal.slice().sort((a,b)=>(a.p==='Operador de controles'?0:1)-(b.p==='Operador de controles'?0:1));
-  $('#main').innerHTML=`<div class="col">${formHead(F.prev?'Corregir reporte de turno':'Reporte de turno','Planta de trituración '+esc(D.sitio)+(F.prev?' · reemplaza el reporte guardado':''))}
-   ${F.prev?`<div class="warnbox">Ya hay un reporte de ${esc(F.planta)} · ${esc(F.turno)} del ${dmy(F.fecha)} (${fmt(F.prev.m3)} m³, ${esc(F.prev.n.split(' ')[0])}). Lo que guarde ahora lo reemplaza.</div>`:''}
-   <div class="field" data-k="planta"><span class="lbl">Planta</span>${choice('cPlanta',D.plantas.map(x=>[x.n,esc(x.n),x.est==='Operando'?'Capacidad '+fmt(x.cap)+' m³/h':esc(x.est)]),F.planta)}</div>
+function nuevaCarga(){const pl=plantaDefecto(),ta=turnoAhora(pl)||{fecha:D.hoy,t:turnosDe(pl,D.hoy)[0]},yo=yoPersonal();
+  F={k:'carga',planta:pl,fecha:ta.fecha,turno:ta.t?ta.t.t:'',op:yo?yo.n:'',ini:'',fin:'',finTocado:false,cub:''};sugerirHoras()}
+function sugerirHoras(){const t=turnosDe(F.planta,F.fecha).find(x=>x.t===F.turno);if(!t)return;
+  const cs=D.alim.filter(a=>a.f===F.fecha&&a.pl===F.planta&&a.t===F.turno),ult=cs.reduce((m,a)=>Math.max(m,rel(a.fin,t.i)===0?largo(t.i,t.f):rel(a.fin,t.i)),-1);
+  const ini=ult>=0?hmOf(minOf(t.i)+ult):t.i;F.ini=ini;F.finTocado=false;F.fin=hmOf(minOf(ini)+60)}
+function formCarga(){if(!F||F.k!=='carga')nuevaCarga();
+  const p=plantaDe(F.planta),ts=turnosDe(F.planta,F.fecha);if(!ts.find(t=>t.t===F.turno)){F.turno=ts.length?ts[0].t:'';sugerirHoras()}
+  const t=ts.find(x=>x.t===F.turno),cs=D.alim.filter(a=>a.f===F.fecha&&a.pl===F.planta&&a.t===F.turno).sort((a,b)=>rel(a.i,t?t.i:'00:00')-rel(b.i,t?t.i:'00:00'));
+  $('#main').innerHTML=`<div class="col">${formHead('Carga a tolva','Cubetas de material integral que entraron a la tolva')}
+   <div class="field" data-k="planta"><span class="lbl">Planta</span>${choice('cPlanta',D.plantas.map(x=>[x.n,esc(x.n),x.est==='Operando'?esc(x.alim):esc(x.est)]),F.planta)}</div>
    <div class="field" data-k="fecha"><label for="fFecha">Fecha en que empezó el turno</label><input class="in-ctl" type="date" id="fFecha" value="${F.fecha}" max="${D.hoy}" ${minFecha()?`min="${minFecha()}"`:''}></div>
    <div class="field" data-k="turno"><span class="lbl">Turno</span>${ts.length?choice('cTurno',ts.map(x=>[x.t,esc(x.t),h12(x.i)+' a '+h12(x.f)]),F.turno):'<p class="note">No hay turnos configurados para esta fecha.</p>'}</div>
-   <div class="field" data-k="op"><label for="fOp">Operador de controles (quién reporta)</label><select class="in-ctl" id="fOp"><option value="">Elija…</option>${ops.map(x=>`<option ${x.n===F.op?'selected':''}>${esc(x.n)}</option>`).join('')}</select><span class="hint">Si rotaron, elija quién operó la planta en este turno.</span></div>
-   <div class="field"><span class="lbl">Apoyaron en el turno <span class="note">(opcional)</span></span><div class="chips">${D.personal.filter(x=>x.n!==F.op).map(x=>`<button type="button" class="chipb" data-ap="${esc(x.n)}" aria-pressed="${F.apoyo.includes(x.n)}">${esc(x.n)}<small>${esc(x.p)}</small></button>`).join('')}</div></div>
-   <div class="row2"><div class="field" data-k="ia"><label for="fIa">Inicio de alimentación</label><input class="in-ctl" type="time" id="fIa" value="${F.ia}"></div>
-    <div class="field" data-k="fa"><label for="fFa">Fin de alimentación</label><input class="in-ctl" type="time" id="fFa" value="${F.fa}"></div></div>
-   ${t&&t.prev?`<p class="note" style="margin:-6px 0 14px">Desde las ${h12(t.i)} hasta el inicio de la alimentación se marca solo el mantenimiento preventivo (hasta ${D.cfg.prevMax} min). Lo que pase de eso queda como paro.</p>`:''}
-   <h3 class="lch">Paros del turno</h3>
-   <div id="lParos">${ya.map(x=>`<div class="parow done"><div><b>${esc(x.c)}</b>${x.e?' · '+esc(x.e):''}<br><span class="note">${h12(x.i)} a ${x.fin?h12(x.fin):'…'}${x.m?' · '+durTxt(x.m):''}${x.tx?' · '+esc(x.tx):''}</span></div>${x.est==='Abierto'?'<span class="pill bad">Abierto</span>':'<span class="pill blue">Avisado</span>'}</div>`).join('')}
-    ${F.paros.map((x,i)=>`<div class="parow" data-pi="${i}"><div class="row2"><div class="field"><label>Causa</label><select class="in-ctl" data-pk="causa">${causasOpts(x.causa)}</select></div><div class="field"><label>Equipo</label><select class="in-ctl" data-pk="equipo">${equiposOpts(F.planta,x.equipo)}</select></div></div>
-     <div class="row2"><div class="field"><label>Desde</label><input class="in-ctl" type="time" data-pk="ini" value="${x.ini}"></div><div class="field"><label>Hasta</label><input class="in-ctl" type="time" data-pk="fin" value="${x.fin}"></div></div>
-     <div class="field"><label>Qué pasó</label><input class="in-ctl" data-pk="texto" value="${esc(x.texto)}" placeholder="Ej.: se rompió la malla del piso 3/4"></div><button type="button" class="btn small ghost" data-pdel="${i}">Quitar este paro</button></div>`).join('')}
-    ${!ya.length&&!F.paros.length?'<p class="note">Sin paros en este turno (aparte del preventivo).</p>':''}</div>
-   <button type="button" class="btn ghost" id="addParo" style="width:100%;margin:4px 0 18px">+ Agregar un paro</button>
-   <h3 class="lch">Producción por pila</h3>
-   <div class="field"><span class="lbl">¿Cómo lo va a escribir?</span>${choice('cUni',[['m3','En m³',''],['cub','En cubetas de cargadora',(p?p.cubC:2.4)+' m³ cada una']],F.unidad)}</div>
-   <div class="matgrid">${D.prods.map(x=>`<div class="field"><label for="q_${x.id}">${esc(x.n)}</label><div class="uw"><input class="in-ctl" type="number" inputmode="decimal" min="0" step="any" id="q_${x.id}" data-q="${x.id}" value="${F.items[x.id]!==undefined?F.items[x.id]:''}" placeholder="0"><span class="u">${F.unidad==='cub'?'cub.':'m³'}</span></div></div>`).join('')}</div>
-   <div class="field"><label for="fCub">Cubetas descargadas en la tolva <span class="note">(opcional, para calcular el limo)</span></label><div class="uw"><input class="in-ctl" type="number" inputmode="numeric" min="0" id="fCub" value="${F.cub}" placeholder="0"><span class="u">cub.</span></div><span class="hint">${p?esc(p.alim)+' · '+p.cubA+' m³ por cubeta':''}</span></div>
-   <div class="summary" id="sumT"></div>
-   <div class="field"><label for="fObs">Observación <span class="note">(opcional)</span></label><textarea class="in-ctl" id="fObs" placeholder="Ej.: se cambió la malla para sacar solo arena">${esc(F.obs)}</textarea></div>
-   <button class="btn primary" id="ok">${F.prev?'Guardar corrección':'Guardar reporte de turno'}</button></div>`;
-  $('#back').onclick=()=>{F=null;volver()};
-  conectarChoice((g,v)=>{guardarCampos();if(g==='cPlanta'){F.planta=v;F.turno='';const u=ultimoTurnoTerminado(v);if(u&&u.fecha>=F.fecha)F.turno=u.t.t;cargarExistente();formTurno()}else if(g==='cTurno'){F.turno=v;cargarExistente();formTurno()}else if(g==='cUni'){convertirUnidad(v);formTurno()}});
-  $('#fFecha').onchange=()=>{guardarCampos();F.fecha=$('#fFecha').value||D.hoy;cargarExistente();formTurno()};
-  $('#fOp').onchange=()=>{guardarCampos();formTurno()};
-  document.querySelectorAll('[data-ap]').forEach(b=>b.onclick=()=>{const n=b.dataset.ap,on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));F.apoyo=on?F.apoyo.concat([n]):F.apoyo.filter(x=>x!==n)});
-  $('#addParo').onclick=()=>{guardarCampos();F.paros.push({causa:'',equipo:'',ini:'',fin:'',texto:''});formTurno();const l=document.querySelectorAll('.parow[data-pi]');l.length&&l[l.length-1].scrollIntoView({behavior:'smooth',block:'center'})};
-  document.querySelectorAll('[data-pdel]').forEach(b=>b.onclick=()=>{guardarCampos();F.paros.splice(Number(b.dataset.pdel),1);formTurno()});
-  document.querySelectorAll('#main input,#main select,#main textarea').forEach(i=>i.addEventListener('input',()=>{guardarCampos();resumenTurno()}));
-  resumenTurno();
-  $('#ok').onclick=()=>guardarTurno($('#ok'));
+   <div class="field" data-k="op"><label for="fOp">Operador de controles</label><select class="in-ctl" id="fOp">${opsOpts(F.op)}</select><span class="hint">Si rotaron, elija quién operó la planta en esa hora.</span></div>
+   <div class="row2"><div class="field" data-k="ini"><span class="lbl">Desde</span>${horaCtl('hIni',F.ini,'Desde')}</div><div class="field" data-k="fin"><span class="lbl">Hasta</span>${horaCtl('hFin',F.fin,'Hasta')}</div></div>
+   <p class="note" style="margin:-6px 0 12px">Se registra cada hora. Si va a escribir varias horas juntas, cambie la hora «Hasta».</p>
+   <div class="field" data-k="cub"><label for="fCub">Cubetas descargadas en la tolva</label><div class="uw"><input class="in-ctl big" type="number" inputmode="numeric" min="0" step="1" id="fCub" value="${F.cub}" placeholder="0"><span class="u">cub.</span></div>
+    <span class="hint" id="cubH">${p?esc(p.alim)+' · '+p.cubA+' m³ por cubeta':''}</span></div>
+   <button class="btn primary" id="ok">Guardar carga</button>
+   ${cs.length?`<div class="recent"><h3>Cargas de este turno · ${fmt(suma(cs,'cub'))} cub. · ${fmt1(suma(cs,'m3'))} m³</h3><ul>${cs.map(a=>`<li><span>${h12(a.i)} a ${h12(a.fin)}<br><span class="note">${esc(a.op)}${a.pend?' · enviando…':''}</span></span><span style="display:flex;gap:10px;align-items:center"><b class="num">${fmt(a.cub)} cub.</b>${!a.pend&&(can('todas')||a.u===S.u)?`<button class="lnk" data-q="${esc(a.id)}">Quitar</button>`:''}</span></li>`).join('')}</ul></div>`:''}</div>`;
+  $('#back').onclick=volver;
+  const leer=()=>{F.op=$('#fOp').value;F.ini=leerHora('hIni');F.fin=leerHora('hFin');F.cub=$('#fCub').value};
+  conectarChoice((g,v)=>{leer();if(g==='cPlanta'){F.planta=v;const ta=turnoAhora(v);if(ta){F.fecha=ta.fecha;F.turno=ta.t.t}}else F.turno=v;sugerirHoras();formCarga()});
+  $('#fFecha').onchange=()=>{leer();F.fecha=$('#fFecha').value||D.hoy;sugerirHoras();formCarga()};
+  alCambiarHora('hIni',()=>{F.ini=leerHora('hIni');if(F.ini&&!F.finTocado){F.fin=hmOf(minOf(F.ini)+60);ponerHora('hFin',F.fin)}});
+  alCambiarHora('hFin',()=>{F.finTocado=true;F.fin=leerHora('hFin')});
+  $('#fCub').oninput=()=>{const v=Number($('#fCub').value);$('#cubH').textContent=(p?esc(p.alim)+' · ':'')+(v>0&&p?fmt1(v*p.cubA)+' m³ de integral':p?p.cubA+' m³ por cubeta':'')};
+  document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{if(!confirm('¿Quitar esta carga? Úselo solo si se escribió por error.'))return;leer();encolar('trit_carga_quitar',{id:b.dataset.q},'quitar la carga');formCarga()});
+  $('#ok').onclick=()=>{leer();
+    if(!fechaOk(F.fecha))return marcarErr('fecha','Revise la fecha');if(!t)return marcarErr('turno','Elija el turno');if(!F.op)return marcarErr('op','Elija quién operó');
+    if(!F.ini)return marcarErr('ini','Escriba la hora de inicio');if(!F.fin)return marcarErr('fin','Escriba la hora de fin');
+    const a=rel(F.ini,t.i),b=rel(F.fin,t.i)===0?largo(t.i,t.f):rel(F.fin,t.i);
+    if(!(b>a))return marcarErr('fin','La hora de fin debe ser después de la de inicio');if(a>=largo(t.i,t.f)||b>largo(t.i,t.f))return marcarErr('ini','Las horas deben estar dentro del '+t.t+' ('+h12(t.i)+' a '+h12(t.f)+')');
+    const ch=cs.find(x=>{const xa=rel(x.i,t.i),xb=rel(x.fin,t.i)===0?largo(t.i,t.f):rel(x.fin,t.i);return a<xb&&b>xa});if(ch)return marcarErr('ini','Ya hay una carga de '+h12(ch.i)+' a '+h12(ch.fin));
+    if(F.cub===''||!(Number(F.cub)>=0))return marcarErr('cub','Escriba las cubetas');if(Number(F.cub)>500)return marcarErr('cub','Revise las cubetas: el número es demasiado grande');
+    encolar('trit_carga',{fecha:F.fecha,planta:F.planta,turno:F.turno,operador:F.op,ini:F.ini,fin:F.fin,cubetas:Number(F.cub)},'la carga de '+h12(F.ini)+' a '+h12(F.fin));
+    const sig={planta:F.planta,fecha:F.fecha,turno:F.turno,op:F.op};F={k:'carga',...sig,cub:''};sugerirHoras();formCarga();toast('Carga guardada')};
 }
-function guardarCampos(){if(!F||!$('#fOp'))return;F.op=$('#fOp').value;F.ia=$('#fIa').value;F.fa=$('#fFa').value;F.cub=$('#fCub').value;F.obs=$('#fObs').value;
-  D.prods.forEach(x=>{const v=$('#q_'+x.id);if(v){if(v.value==='')delete F.items[x.id];else F.items[x.id]=v.value}});
-  document.querySelectorAll('.parow[data-pi]').forEach(r=>{const p=F.paros[Number(r.dataset.pi)];r.querySelectorAll('[data-pk]').forEach(i=>p[i.dataset.pk]=i.value)})}
+
+/* ---------- Producción del día: primero pregunta el día ---------- */
+function formProdDia(){const ay=addD(D.hoy,-1);
+  $('#main').innerHTML=`<div class="col">${formHead('Producción del día','¿De qué día es la producción que va a reportar?')}
+   <div class="daypick"><button class="choice" data-d="${ay}" aria-pressed="true">Ayer<small>${cap1(diaN(ay))} ${dmy(ay)}</small></button><button class="choice" data-d="${D.hoy}" aria-pressed="false">Hoy<small>${cap1(diaN(D.hoy))} ${dmy(D.hoy)}</small></button></div>
+   <div class="field" style="margin-top:14px"><label for="oFecha">Otra fecha</label><input class="in-ctl" type="date" id="oFecha" max="${D.hoy}" ${minFecha()?`min="${minFecha()}"`:''}></div></div>`;
+  $('#back').onclick=volver;
+  const ir=f=>{if(!fechaOk(f))return toast('Esa fecha no se puede cargar'+(minFecha()?': hasta '+D.cfg.diasLider+' días atrás':''));F={k:'prod',fecha:f};view='prod';render()};
+  document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>ir(b.dataset.d));$('#oFecha').onchange=e=>e.target.value&&ir(e.target.value)}
+function formProd(){if(!F||F.k!=='prod'){view='prodq';return render()}
+  if(!F.planta){const yo=yoPersonal();Object.assign(F,{planta:plantaDefecto(),op:yo?yo.n:'',unidad:store.get(UNK)||'cub',items:{},obs:''});cargarProd()}
+  const p=plantaDe(F.planta),prev=D.rep.find(r=>r.f===F.fecha&&r.pl===F.planta);
+  $('#main').innerHTML=`<div class="col">${formHead(prev?'Corregir producción':'Producción del día','Producto terminado por pila')}
+   <div class="dayline"><span>${cap1(diaN(F.fecha))} <b>${dmy(F.fecha)}</b></span><button class="btn small ghost" id="cambiaDia">Cambiar día</button></div>
+   ${prev?`<div class="warnbox">Ya hay producción de ${esc(F.planta)} del ${dmy(F.fecha)} (${fmt(prev.m3)} m³${prev.op&&!/^Sin dato/.test(prev.op)?', '+esc(prev.op):''}). Lo que guarde ahora la reemplaza.</div>`:''}
+   <div class="field"><span class="lbl">Planta</span>${choice('cPlanta',D.plantas.map(x=>[x.n,esc(x.n),x.est==='Operando'?'':esc(x.est)]),F.planta)}</div>
+   <div class="field" data-k="op"><label for="fOp">Quién reporta</label><select class="in-ctl" id="fOp">${opsOpts(F.op)}</select></div>
+   <div class="field"><span class="lbl">¿Cómo lo va a escribir?</span>${choice('cUni',[['cub','En cubetas de cargadora',(p?p.cubC:2.4)+' m³ cada una'],['m3','En m³','']],F.unidad)}</div>
+   <div class="matgrid">${D.prods.map(x=>`<div class="field"><label for="q_${x.id}">${esc(x.n)}</label><div class="uw"><input class="in-ctl" type="number" inputmode="decimal" min="0" step="any" id="q_${x.id}" data-q="${x.id}" value="${F.items[x.id]!==undefined?F.items[x.id]:''}" placeholder="0"><span class="u">${F.unidad==='cub'?'cub.':'m³'}</span></div></div>`).join('')}</div>
+   <div class="summary" id="sumP"></div>
+   <div class="field"><label for="fObs">Observación <span class="note">(opcional)</span></label><textarea class="in-ctl" id="fObs" placeholder="Ej.: se cambió la malla para sacar solo arena">${esc(F.obs)}</textarea></div>
+   <button class="btn primary" id="ok">${prev?'Guardar corrección':'Guardar producción'}</button></div>`;
+  $('#back').onclick=volver;$('#cambiaDia').onclick=()=>{view='prodq';F=null;render()};
+  const leer=()=>{F.op=$('#fOp').value;F.obs=$('#fObs').value;D.prods.forEach(x=>{const v=$('#q_'+x.id);if(v.value==='')delete F.items[x.id];else F.items[x.id]=v.value})};
+  conectarChoice((g,v)=>{leer();if(g==='cPlanta'){F.planta=v;cargarProd()}else{convertirUnidad(v)}formProd()});
+  const resumen=()=>{leer();const c=p?p.cubC:2.4,m3=Object.values(F.items).reduce((s,v)=>s+(Number(v)||0),0)*(F.unidad==='cub'?c:1);
+    const d=D.dias.find(x=>x.f===F.fecha&&x.pl===F.planta),integ=suma(D.alim.filter(a=>a.f===F.fecha&&a.pl===F.planta),'m3')||(d&&d.int)||0;
+    $('#sumP').innerHTML=`<div><span>Producto terminado</span><b class="num">${fmt1(m3)} m³</b></div>${integ?`<div><span>Integral cargado a tolva ese día</span><b class="num">${fmt1(integ)} m³</b></div><div><span>Limo</span><b class="num">${fmt1(integ-m3)} m³ (${Math.round(pct(integ-m3,integ))}%)</b></div>${m3>integ?'<div class="errmsg">El producto terminado es mayor que lo que entró a la tolva: revise.</div>':''}`:''}`};
+  document.querySelectorAll('[data-q]').forEach(i=>i.oninput=resumen);resumen();
+  $('#ok').onclick=()=>{leer();if(!F.op)return marcarErr('op','Elija quién reporta');
+    const items=Object.keys(F.items).filter(id=>Number(F.items[id])>0).map(id=>F.unidad==='cub'?{id,cub:Number(F.items[id])}:{id,m3:Number(F.items[id])});
+    if(!items.length&&!F.obs.trim())return toast('Escriba la producción de al menos un producto');
+    const tot=items.reduce((s,i)=>s+(i.cub!==undefined?i.cub*(p?p.cubC:2.4):i.m3),0);
+    encolar('trit_prod',{fecha:F.fecha,planta:F.planta,operador:F.op,items,obs:F.obs},'la producción del '+dm(F.fecha));
+    listo('Producción guardada: '+fmt(tot)+' m³')}}
+function cargarProd(){const r=D.rep.find(x=>x.f===F.fecha&&x.pl===F.planta);F.items={};if(!r)return;F.obs=/^Tomado|^Paro anotado/.test(r.obs)?'':r.obs;if(r.op&&!/^Sin dato/.test(r.op))F.op=r.op;
+  const pr=D.prod.filter(x=>x.r===r.r);if(F.unidad==='cub'&&pr.some(x=>x.c===null))F.unidad='m3';pr.forEach(x=>F.items[x.id]=F.unidad==='cub'?x.c:x.q)}
 function convertirUnidad(u){if(u===F.unidad)return;const c=(plantaDe(F.planta)||{cubC:2.4}).cubC;
   Object.keys(F.items).forEach(k=>{const v=Number(F.items[k]);if(!isFinite(v))return;F.items[k]=u==='cub'?Math.round(v/c*10)/10:Math.round(v*c*100)/100});F.unidad=u;store.set(UNK,u)}
-/* Cálculo igual al del servidor: horas de alimentación = fin − inicio − paros del turno (sin el preventivo) */
-function calcTurno(){const t=turnoSel(),p=plantaDe(F.planta);if(!t||!p)return null;
-  const m3=Object.values(F.items).reduce((s,v)=>s+(Number(v)||0),0)*(F.unidad==='cub'?p.cubC:1);
-  const ya=D.paros.filter(x=>x.f===F.fecha&&x.pl===F.planta&&x.t===F.turno&&x.o!=='Automático').map(x=>({ini:x.i,fin:x.fin}));
-  const todos=ya.concat(F.paros.filter(x=>x.ini&&x.fin));
-  let prev=0,exc=0,horas=null,paroM=0;
-  if(t.prev&&F.ia){const tard=rel(F.ia,t.i);if(tard>0&&tard<largo(t.i,t.f)){prev=Math.min(tard,D.cfg.prevMax);const cub=todos.reduce((s,x)=>{const a=rel(x.ini,t.i),b=rel(x.fin,t.i);return s+Math.max(0,Math.min(tard,b)-Math.max(prev,a))},0);exc=Math.max(0,tard-prev-cub)}}
-  todos.forEach(x=>{const a=rel(x.ini,t.i),b=rel(x.fin,t.i);if(b>a)paroM+=b-a});
-  if(F.ia&&F.fa){const a=rel(F.ia,t.i),b=rel(F.fa,t.i)||largo(t.i,t.f);let m=(b>a?b:b+1440)-a;todos.forEach(x=>{const pa=rel(x.ini,t.i),pb=rel(x.fin,t.i);m-=Math.max(0,Math.min(b,pb)-Math.max(a,pa))});m-=0;horas=Math.max(0,m/60)}
-  const integral=F.cub!==''?Number(F.cub)*p.cubA:null;
-  return{t,p,m3,prev,exc,horas,paroM,integral}}
-function resumenTurno(){const x=calcTurno(),el=$('#sumT');if(!el)return;if(!x){el.innerHTML='';return}
-  const mh=x.horas?x.m3/x.horas:0,r=x.p.cap?mh/x.p.cap:0;
-  el.innerHTML=`<div><span>Producto terminado</span><b class="num">${fmt1(x.m3)} m³</b></div>
-   <div><span>Horas de alimentación</span><b class="num">${x.horas===null?'Escriba inicio y fin':fmt1(x.horas)+' h'}</b></div>
-   ${x.horas?`<div><span>Rendimiento</span><b class="num">${fmt1(mh)} m³/h ${relPill(r)}</b></div>`:''}
-   ${x.prev?`<div><span>Mantenimiento preventivo</span><b class="num">${durTxt(x.prev)}</b></div>`:''}
-   ${x.exc?`<div><span>Preventivo excedido (cuenta como paro)</span><b class="num" style="color:var(--bad)">${durTxt(x.exc)}</b></div>`:''}
-   ${x.paroM?`<div><span>Paros del turno</span><b class="num">${durTxt(x.paroM)}</b></div>`:''}
-   ${x.integral!==null?`<div><span>Integral a tolva · limo</span><b class="num">${fmt1(x.integral)} m³ · ${fmt1(x.integral-x.m3)} m³ (${x.integral?Math.round(pct(x.integral-x.m3,x.integral)):0}%)</b></div>`:''}
-   ${x.integral!==null&&x.m3>x.integral?'<div class="errmsg">El producto terminado es mayor que lo que entró a la tolva: revise las cubetas.</div>':''}`}
-async function guardarTurno(btn){guardarCampos();
-  if(!F.fecha)return marcarErr('fecha','Elija la fecha');if(!F.turno)return marcarErr('turno','Elija el turno');if(!F.op)return marcarErr('op','Elija quién operó la planta');
-  if((F.ia&&!F.fa)||(!F.ia&&F.fa))return marcarErr(F.ia?'fa':'ia','Escriba el inicio y el fin de la alimentación');
-  const malo=F.paros.findIndex(x=>!x.causa||!x.ini||!x.fin);if(malo>=0){const r=document.querySelector(`.parow[data-pi="${malo}"]`);r&&r.scrollIntoView({behavior:'smooth',block:'center'});return toast('Complete la causa, desde y hasta de cada paro')}
-  const items=Object.keys(F.items).map(id=>F.unidad==='cub'?{id,cub:F.items[id]}:{id,m3:F.items[id]}).filter(x=>Number(x.cub||x.m3)>0);
-  if(!items.length&&!F.paros.length&&!F.obs.trim()&&!confirm('No escribió producción ni paros. ¿Guardar el turno sin producción?'))return;
-  const rec={fecha:F.fecha,planta:F.planta,turno:F.turno,operador:F.op,apoyo:F.apoyo,iniAlim:F.ia,finAlim:F.fa,cubetas:F.cub,items,paros:F.paros,obs:F.obs};
-  await enviar(btn,'trit_turno',rec,j=>{F=null;return`Reporte guardado: ${fmt(j.m3)} m³${j.horas?` en ${fmt1(j.horas)} h`:''}${j.reemplaza&&j.reemplaza.length?' (corregido)':''}`})}
 
-/* ---------- Avisar y terminar paro ---------- */
-function formParo(){const ops=operando().length?operando():D.plantas;let pl=ops[0].n;
-  const pinta=()=>{$('#main').innerHTML=`<div class="col">${formHead('Avisar paro','Llega en el momento al jefe de planta y a la gerencia de Trituración')}
-   <div class="field"><span class="lbl">Planta</span>${choice('cPl',D.plantas.map(x=>[x.n,esc(x.n),paroAbierto(x.n)?'Ya tiene un paro abierto':x.est==='Operando'?'':esc(x.est)]),pl)}</div>
-   <div class="field" data-k="causa"><label for="pCausa">Causa</label><select class="in-ctl" id="pCausa">${causasOpts('')}</select></div>
-   <div class="field"><label for="pEq">Equipo</label><select class="in-ctl" id="pEq">${equiposOpts(pl,'')}</select></div>
-   <div class="field"><label for="pIni">Hora en que paró</label><input class="in-ctl" type="time" id="pIni" value="${D.ahora}"></div>
-   <div class="field"><label for="pTx">Qué pasó <span class="note">(opcional)</span></label><textarea class="in-ctl" id="pTx" placeholder="Ej.: banda central desalineada"></textarea></div>
-   <button class="btn primary" id="ok" style="background:var(--bad);color:#fff">Avisar paro</button></div>`;
-   $('#back').onclick=volver;conectarChoice((g,v)=>{pl=v;const c=$('#pCausa').value,tx=$('#pTx').value,i=$('#pIni').value;pinta();$('#pCausa').value=c;$('#pTx').value=tx;$('#pIni').value=i});
-   $('#ok').onclick=()=>{if(paroAbierto(pl))return toast('Ya hay un paro abierto en '+pl+'. Termínelo primero.');if(!$('#pCausa').value)return marcarErr('causa','Elija la causa');
-     enviar($('#ok'),'trit_paro',{planta:pl,causa:$('#pCausa').value,equipo:$('#pEq').value,ini:$('#pIni').value,texto:$('#pTx').value},()=>'Paro avisado. Recuerde terminarlo cuando la planta vuelva a arrancar.')}};
-  pinta()}
-function formCerrar(){const x=D.paros.find(p=>p.id===PAROSEL);if(!x){view='home';return render()}
-  $('#main').innerHTML=`<div class="col">${formHead('Terminar paro',esc(x.pl)+' · '+esc(x.c)+' desde las '+h12(x.i)+(x.f!==D.hoy?' del '+dm(x.f):''))}
-   <div class="field"><label for="cFin">Hora en que volvió a arrancar</label><input class="in-ctl" type="time" id="cFin" value="${D.ahora}"></div>
-   <div class="field"><label for="cTx">Qué se hizo</label><textarea class="in-ctl" id="cTx">${esc(x.tx)}</textarea></div>
-   <div class="summary"><div><span>Duración</span><b id="cDur">${durTxt((minOf(D.ahora)-minOf(x.i)+1440)%1440)}</b></div></div>
-   <button class="btn primary" id="ok">Terminar paro</button></div>`;
-  $('#back').onclick=volver;$('#cFin').oninput=()=>$('#cDur').textContent=durTxt((minOf($('#cFin').value)-minOf(x.i)+1440)%1440);
-  $('#ok').onclick=()=>enviar($('#ok'),'trit_cerrar',{id:x.id,fin:$('#cFin').value,texto:$('#cTx').value},j=>'Paro terminado: '+durTxt(j.minutos))}
+/* ---------- Reportar paro (ya pasado) ---------- */
+function formParoRep(){if(!F||F.k!=='paro'){const pl=plantaDefecto();F={k:'paro',planta:pl,fecha:D.hoy,ini:'',fin:ahoraRedondo(),causa:'',equipo:'',texto:''}}
+  $('#main').innerHTML=`<div class="col">${formHead('Reportar paro','Un paro que no se avisó en el momento. Para avisar en el momento use la campana.')}
+   <div class="field"><span class="lbl">Planta</span>${choice('cPl',D.plantas.map(x=>[x.n,esc(x.n),x.est==='Operando'?'':esc(x.est)]),F.planta)}</div>
+   <div class="field" data-k="fecha"><label for="pFecha">Fecha en que empezó</label><input class="in-ctl" type="date" id="pFecha" value="${F.fecha}" max="${D.hoy}" ${minFecha()?`min="${minFecha()}"`:''}></div>
+   <div class="row2"><div class="field" data-k="ini"><span class="lbl">Hora de inicio</span>${horaCtl('pIni',F.ini,'Hora de inicio')}</div><div class="field" data-k="fin"><span class="lbl">Hora de fin</span>${horaCtl('pFin',F.fin,'Hora de fin')}</div></div>
+   <p class="note" id="pDur" style="margin:-6px 0 12px"></p>
+   <div class="field" data-k="causa"><label for="pCausa">Causa</label><select class="in-ctl" id="pCausa">${causasOpts(F.causa)}</select></div>
+   <div class="field"><label for="pEq">Equipo</label><select class="in-ctl" id="pEq">${equiposOpts(F.planta,F.equipo)}</select></div>
+   <div class="field"><label for="pTx">Qué pasó <span class="note">(opcional)</span></label><textarea class="in-ctl" id="pTx" placeholder="Ej.: se rompió la malla del piso 3/4">${esc(F.texto)}</textarea></div>
+   <button class="btn primary" id="ok">Guardar paro</button></div>`;
+  $('#back').onclick=volver;
+  const leer=()=>{F.fecha=$('#pFecha').value;F.ini=leerHora('pIni');F.fin=leerHora('pFin');F.causa=$('#pCausa').value;F.equipo=$('#pEq').value;F.texto=$('#pTx').value};
+  const dur=()=>{leer();$('#pDur').textContent=F.ini&&F.fin?'Duración: '+durTxt((minOf(F.fin)-minOf(F.ini)+1440)%1440||1440)+(minOf(F.fin)<=minOf(F.ini)?' (terminó al día siguiente)':''):''};
+  alCambiarHora('pIni',dur);alCambiarHora('pFin',dur);dur();
+  conectarChoice((g,v)=>{leer();F.planta=v;formParoRep()});
+  $('#ok').onclick=()=>{leer();if(!fechaOk(F.fecha))return marcarErr('fecha','Revise la fecha');if(!F.ini)return marcarErr('ini','Escriba la hora de inicio');if(!F.fin)return marcarErr('fin','Escriba la hora de fin');
+    if(F.fin===F.ini)return marcarErr('fin','La hora de fin debe ser distinta a la de inicio');if(!F.causa)return marcarErr('causa','Elija la causa');
+    const ff=minOf(F.fin)>minOf(F.ini)?F.fecha:addD(F.fecha,1);if(ff+' '+F.fin>D.hoy+' '+hmOf(minOf(D.ahora)+5))return marcarErr('fin','La hora de fin no puede ser futura');
+    encolar('trit_paro_rep',{planta:F.planta,fecha:F.fecha,ini:F.ini,fin:F.fin,causa:F.causa,equipo:F.equipo,texto:F.texto},'el paro de '+h12(F.ini));listo('Paro guardado')}}
+
+/* ---------- Terminar paro (o corregirlo): inicio = cuando se avisó, fin = ahora; se pueden cambiar ---------- */
+function formCerrar(){const x=paroRef(PAROSEL);if(!x){view='home';return render()}
+  if(!F||F.k!=='cerrar'||F.ref!==PAROSEL)F={k:'cerrar',ref:PAROSEL,fecha:fechaReal(x),ini:x.i,fechaFin:x.est==='Cerrado'?(x.ff||x.f):D.hoy,fin:x.est==='Cerrado'?x.fin:D.ahora,causa:causaIdDe(x.c),equipo:x.e,texto:x.tx};
+  $('#main').innerHTML=`<div class="col">${formHead(x.est==='Cerrado'?'Corregir paro':'Terminar paro',esc(x.pl)+(x.c?' · '+esc(x.c):'')+' · avisó '+esc(String(x.n).split(' ')[0]))}
+   <div class="row2"><div class="field" data-k="fecha"><label for="cF0">Fecha de inicio</label><input class="in-ctl" type="date" id="cF0" value="${F.fecha}" max="${D.hoy}"></div><div class="field" data-k="ini"><span class="lbl">Hora de inicio</span>${horaCtl('cIni',F.ini,'Hora de inicio')}</div></div>
+   <div class="row2"><div class="field" data-k="ff"><label for="cF1">Fecha de fin</label><input class="in-ctl" type="date" id="cF1" value="${F.fechaFin}" max="${D.hoy}"></div><div class="field" data-k="fin"><span class="lbl">Hora de fin</span>${horaCtl('cFin',F.fin,'Hora de fin')}</div></div>
+   <div class="summary"><div><span>Duración</span><b id="cDur"></b></div></div>
+   <div class="field" data-k="causa"><label for="cCausa">Causa</label><select class="in-ctl" id="cCausa">${causasOpts(F.causa)}</select></div>
+   <div class="field"><label for="cEq">Equipo</label><select class="in-ctl" id="cEq">${equiposOpts(x.pl,F.equipo)}</select></div>
+   <div class="field"><label for="cTx">Qué pasó / qué se hizo</label><textarea class="in-ctl" id="cTx">${esc(F.texto)}</textarea></div>
+   <button class="btn primary" id="ok">${x.est==='Cerrado'?'Guardar corrección':'Terminar paro'}</button></div>`;
+  $('#back').onclick=volver;
+  const leer=()=>{F.fecha=$('#cF0').value;F.ini=leerHora('cIni');F.fechaFin=$('#cF1').value;F.fin=leerHora('cFin');F.causa=$('#cCausa').value;F.equipo=$('#cEq').value;F.texto=$('#cTx').value};
+  const dur=()=>{leer();const m=F.ini&&F.fin&&F.fecha&&F.fechaFin?minEntre(F.fecha,F.ini,F.fechaFin,F.fin):NaN;$('#cDur').textContent=isNaN(m)?'–':m>0?durTxt(m):'Revise las horas';$('#cDur').style.color=m>0?'':'var(--bad)'};
+  ['cIni','cFin'].forEach(i=>alCambiarHora(i,dur));$('#cF0').onchange=dur;$('#cF1').onchange=dur;dur();
+  $('#ok').onclick=()=>{leer();if(!F.ini)return marcarErr('ini','Escriba la hora de inicio');if(!F.fin)return marcarErr('fin','Escriba la hora de fin');
+    if(!(minEntre(F.fecha,F.ini,F.fechaFin,F.fin)>0))return marcarErr('fin','El fin debe ser después del inicio');if(F.fechaFin+' '+F.fin>D.hoy+' '+hmOf(minOf(D.ahora)+5)&&F.fechaFin>=D.hoy)return marcarErr('fin','La hora de fin no puede ser futura');
+    if(!F.causa)return marcarErr('causa','Elija la causa del paro');
+    const m=minEntre(F.fecha,F.ini,F.fechaFin,F.fin),eraCerrado=x.est==='Cerrado';
+    encolar('trit_cerrar',{ref:x.id,fecha:F.fecha,ini:F.ini,fechaFin:F.fechaFin,fin:F.fin,causa:F.causa,equipo:F.equipo,texto:F.texto},'el cierre del paro');
+    listo((eraCerrado?'Paro corregido: ':'Paro terminado: ')+durTxt(m))}}
 
 /* ===================== Reporte del día ===================== */
+/* Totales del día por planta: de la hoja Totales (servidor) + lo pendiente de enviar en este teléfono */
+function diaDe(X,f,pl){const d=X.dias.find(x=>x.f===f&&x.pl===pl)||{f,pl,m3:0,int:null,limo:null,ha:null,hp:0,mp:0,mv:0};
+  if(X!==D)return d;const pend=D.alim.filter(a=>a.pend&&a.f===f&&a.pl===pl),r=D.rep.find(x=>x.f===f&&x.pl===pl);
+  const o=Object.assign({},d);if(r&&r.pend)o.m3=r.m3;if(pend.length){o.int=(o.int||0)+suma(pend,'m3')}if(o.int!==null&&r)o.limo=o.int-o.m3;return o}
+const diasDe=(X,f0,f1,sel)=>{const ks={};X.dias.concat(X.rep).concat(X.alim).forEach(x=>{if(x.f>=f0&&x.f<=f1&&enPlanta(x.pl,sel))ks[x.f+'|'+x.pl]=1});return Object.keys(ks).map(k=>diaDe(X,...k.split('|')))};
+/* Rendimiento: m³ de producto terminado ÷ horas de alimentación, solo días con horas y producción */
+function rend(ds){const c=ds.filter(d=>d.ha>0&&d.m3>0);const h=suma(c,'ha'),m=suma(c,'m3');
+  const cap=c.reduce((s,d)=>s+d.ha*((plantaDe(d.pl)||{}).cap||0),0);return{h,m,mh:h?m/h:0,cap:h?cap/h:0,rel:cap?m/cap:0,n:c.length}}
 function renderRep(){
-  const fechas=[...new Set(D.rep.concat(D.paros).filter(r=>enPlanta(r.pl,PL)).map(r=>r.f).concat([D.hoy]))].filter(f=>f>=D.desde).sort().reverse();
+  const fechas=[...new Set(D.rep.concat(D.paros).concat(D.alim).filter(r=>enPlanta(r.pl,PL)).map(r=>r.f).concat([D.hoy]))].filter(f=>f>=D.desde).sort().reverse();
   if(!repF||!fechas.includes(repF))repF=fechas.find(f=>D.rep.some(r=>r.f===f&&enPlanta(r.pl,PL)))||D.hoy;
-  const i=fechas.indexOf(repF),f=repF;
-  const reps=D.rep.filter(r=>r.f===f&&enPlanta(r.pl,PL)).sort((a,b)=>(a.pl+a.ti).localeCompare(b.pl+b.ti));
+  const i=fechas.indexOf(repF),f=repF,plsV=D.plantas.filter(x=>enPlanta(x.n,PL));
+  const ds=plsV.map(p=>diaDe(D,f,p.n)),reps=D.rep.filter(r=>r.f===f&&enPlanta(r.pl,PL));
   const paros=D.paros.filter(x=>x.f===f&&enPlanta(x.pl,PL)).sort((a,b)=>(a.pl+a.i).localeCompare(b.pl+b.i));
-  const tot=suma(reps,'m3'),R=rend(reps),md=metaDia(f),eq=equilDia(f);
+  const cargas=D.alim.filter(a=>a.f===f&&enPlanta(a.pl,PL));
+  const tot=suma(ds,'m3'),R=rend(ds),md=metaDia(f),eq=equilDia(f);
   const pM=paros.filter(x=>x.tp!=='Preventivo'||x.c==='Preventivo excedido'),prevM=suma(paros.filter(x=>x.c==='Mantenimiento preventivo'),'m');
-  const conInt=reps.filter(r=>r.int!==null),intT=suma(conInt,'int'),limoT=suma(conInt,'limo');
-  const ym=f.slice(0,7),acum=suma(D.rep.filter(r=>r.f>=ym+'-01'&&r.f<=f&&enPlanta(r.pl,PL)),'m3');
-  const prods=D.prods.map(p=>({p,v:D.plantas.filter(x=>enPlanta(x.n,PL)).map(x=>suma(D.prod.filter(q=>q.f===f&&q.pl===x.n&&q.id===p.id),'q'))})).filter(x=>x.v.some(Boolean));
-  const plsV=D.plantas.filter(x=>enPlanta(x.n,PL));
+  const conInt=ds.filter(d=>d.int!==null&&d.int>0),intT=suma(conInt,'int'),limoT=suma(conInt.filter(d=>d.limo!==null),'limo');
+  const ym=f.slice(0,7),acum=suma(diasDe(D,ym+'-01',f,PL),'m3');
+  const prods=D.prods.map(p=>({p,v:plsV.map(x=>suma(D.prod.filter(q=>q.f===f&&q.pl===x.n&&q.id===p.id),'q'))})).filter(x=>x.v.some(Boolean));
+  const grupos={};cargas.forEach(a=>{const k=a.pl+'|'+a.t;(grupos[k]=grupos[k]||[]).push(a)});
+  const filasT=Object.keys(grupos).sort().map(k=>{const cs=grupos[k],[pl,tn]=k.split('|'),t=turnosDe(pl,f).find(x=>x.t===tn)||{i:'00:00'};cs.sort((a,b)=>rel(a.i,t.i)-rel(b.i,t.i));
+    return{pl,tn,ops:[...new Set(cs.map(a=>a.op))].join(', '),ini:cs[0].i,fin:cs[cs.length-1].fin,h:suma(cs,'min')/60,cub:suma(cs,'cub'),m3:suma(cs,'m3'),cs}});
   $('#main').innerHTML=`<div class="rep">
    <div class="dnav"><button id="dprev" aria-label="Día anterior" ${i>=fechas.length-1?'disabled':''}>‹</button><select id="dsel" aria-label="Fecha del reporte">${fechas.map(x=>`<option value="${x}" ${x===f?'selected':''}>${cap1(diaN(x))} ${dmy(x)}</option>`).join('')}</select><button id="dnext" aria-label="Día siguiente" ${i<=0?'disabled':''}>›</button>
     <span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center" class="no-print">${plantaSel()}<button class="btn small ghost" id="pdf">PDF</button><button class="btn small ghost" id="wa">WhatsApp</button></span></div>
    <div class="grid">
     ${abiertosHTML()}
     <section class="card s12 kc" style="border-top-color:${tot>=md?'var(--ok)':tot>=eq?'var(--orange)':tot?'var(--bad)':'var(--line)'}"><div class="kt" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><h3>Producción del día · ${dmy(f)} · ${esc(plTxt())}</h3>
-     <span style="display:flex;gap:6px;flex-wrap:wrap">${habil(f)?`<span class="pill ${tot>=md?'ok':tot>=eq?'warn':'bad'}">${Math.round(pct(tot,md))}% de la meta del día</span>`:'<span class="pill blue">Día no hábil</span>'}${R.n?relPill(R.rel):''}${reps.length?'':'<span class="pill warn">Sin reporte</span>'}</span></div>
+     <span style="display:flex;gap:6px;flex-wrap:wrap">${habil(f)?`<span class="pill ${tot>=md?'ok':tot>=eq?'warn':'bad'}">${Math.round(pct(tot,md))}% de la meta del día</span>`:'<span class="pill blue">Día no hábil</span>'}${R.n?relPill(R.rel):''}${reps.length?'':'<span class="pill warn">Sin producción reportada</span>'}</span></div>
      <div style="display:flex;flex-wrap:wrap;gap:12px 32px;align-items:flex-end;margin-top:8px">
       <div><div class="num" style="font-size:44px;font-weight:800;line-height:1">${fmt(tot)}</div><span class="note">m³ de producto terminado · meta del día ${fmt(md)} m³</span></div>
       <div class="tile-k"><span class="v num" style="font-size:22px">${R.n?fmt1(R.mh):'–'}</span><span class="l">m³ por hora de alimentación${R.n?' · capacidad '+fmt(R.cap):''}</span></div>
-      <div class="tile-k"><span class="v num" style="font-size:22px">${fmt1(suma(reps,'ha'))} h</span><span class="l">Horas de alimentación · ${fmt(suma(reps,'hp'))} h programadas</span></div>
+      <div class="tile-k"><span class="v num" style="font-size:22px">${fmt1(suma(ds,'ha'))} h</span><span class="l">Horas de alimentación · ${fmt(suma(ds,'hp'))} h programadas</span></div>
       <div class="tile-k"><span class="v num" style="font-size:22px;${suma(pM,'m')?'color:var(--bad)':''}">${durTxt(suma(pM,'m'))}</span><span class="l">Paros (sin preventivo) · preventivo ${durTxt(prevM)}</span></div>
-      <div class="tile-k"><span class="v num" style="font-size:22px">${conInt.length?Math.round(pct(limoT,intT))+'%':'–'}</span><span class="l">${conInt.length?`Limo · ${fmt(intT)} m³ a tolva`:'Limo · sin cubetas a tolva'}</span></div>
+      <div class="tile-k"><span class="v num" style="font-size:22px">${conInt.length?fmt(intT)+' m³':'–'}</span><span class="l">${conInt.length?`Integral a tolva · limo ${reps.length?Math.round(pct(limoT,intT))+'%':'cuando se reporte la producción'}`:'Integral a tolva · sin cargas'}</span></div>
       <div class="tile-k"><span class="v num" style="font-size:22px">${fmt(acum)}</span><span class="l">Acumulado de ${MESES[Number(ym.slice(5))-1]} · meta ${fmt(D.cfg.meta)}</span></div></div></section>
-    <section class="card s12"><h3>Turnos</h3><p class="cap">Un reporte por planta y turno</p>
-     ${reps.length?`<div class="tbl"><table><thead><tr><th>Planta</th><th>Turno</th><th>Operó</th><th>Alimentación</th><th style="text-align:right">Horas</th><th style="text-align:right">m³</th><th style="text-align:right">m³/h</th><th style="text-align:right">Capacidad</th></tr></thead><tbody>
-     ${reps.map(r=>{const p=plantaDe(r.pl)||{cap:0},mh=r.ha?r.m3/r.ha:0;return`<tr><td><span class="sw3" style="background:${colPl(r.pl)}"></span>${esc(corto(r.pl))}</td><td>${esc(r.t)}</td><td>${esc(r.op)}${r.ap?`<br><span class="note">Apoyo: ${esc(r.ap)}</span>`:''}</td><td>${r.ia?h12(r.ia)+' a '+(r.fa?h12(r.fa):'…'):'<span class="note">–</span>'}</td><td class="num" style="text-align:right">${r.ha===null?'–':fmt1(r.ha)}</td><td class="num" style="text-align:right"><b>${fmt(r.m3)}</b></td><td class="num" style="text-align:right">${r.ha?fmt1(mh):'–'}</td><td style="text-align:right">${r.ha&&p.cap?relPill(mh/p.cap).replace(' de la capacidad',''):'<span class="note">–</span>'}</td></tr>`}).join('')}
-     </tbody></table></div>${reps.some(r=>r.obs)?`<p class="note" style="margin:10px 0 0">${reps.filter(r=>r.obs).map(r=>`<b>${corto(r.pl)}:</b> ${esc(r.obs)}`).join(' · ')}</p>`:''}`:'<p class="note">No hay reportes de turno para este día.</p>'}</section>
-    <section class="card s6"><h3>Producción por producto</h3><p class="cap">m³ que se pasaron a cada pila</p>
+    <section class="card s12"><h3>Carga a tolva</h3><p class="cap">Cubetas de material integral por turno · toque un turno para ver cada hora</p>
+     ${filasT.length?`<div class="tbl"><table><thead><tr><th>Planta</th><th>Turno</th><th>Operó</th><th>Horario</th><th style="text-align:right">Horas</th><th style="text-align:right">Cubetas</th><th style="text-align:right">m³ integral</th></tr></thead><tbody>
+     ${filasT.map((r,k)=>`<tr class="clk" data-tg="${k}"><td><span class="sw3" style="background:${colPl(r.pl)}"></span>${esc(corto(r.pl))}</td><td>${esc(r.tn)} ▾</td><td>${esc(r.ops)}</td><td>${h12(r.ini)} a ${h12(r.fin)}</td><td class="num" style="text-align:right">${fmt1(r.h)}</td><td class="num" style="text-align:right"><b>${fmt(r.cub)}</b></td><td class="num" style="text-align:right">${fmt1(r.m3)}</td></tr>
+      <tr class="det" data-det="${k}" hidden><td colspan="7"><div class="hrs">${r.cs.map(a=>`<span>${h12(a.i)}–${h12(a.fin)} <b>${fmt(a.cub)}</b> <i>${esc(a.op.split(' ')[0])}</i></span>`).join('')}</div></td></tr>`).join('')}
+     </tbody></table></div>`:`<p class="note">${ds.some(d=>d.int)?'Día cargado del sheet: '+fmt(intT)+' m³ de integral.':'No hay cargas a tolva este día.'}</p>`}</section>
+    <section class="card s6"><h3>Producción por producto</h3><p class="cap">${reps.length?'Reportó '+esc([...new Set(reps.map(r=>r.op).filter(o=>o&&!/^Sin dato/.test(o)))].join(', ')||'el sheet de Oscar'):'m³ que se pasaron a cada pila'}</p>
      ${prods.length?`<div class="tbl"><table><thead><tr><th>Producto</th>${plsV.map(x=>`<th style="text-align:right">${esc(corto(x.n))}</th>`).join('')}${plsV.length>1?'<th style="text-align:right">Total</th>':''}</tr></thead><tbody>
      ${prods.map(x=>`<tr><td>${esc(x.p.n)}</td>${x.v.map(v=>`<td class="num" style="text-align:right">${v?fmt1(v):'–'}</td>`).join('')}${plsV.length>1?`<td class="num" style="text-align:right"><b>${fmt1(x.v.reduce((a,b)=>a+b,0))}</b></td>`:''}</tr>`).join('')}
-     <tr><td><b>Total</b></td>${plsV.map(x=>`<td class="num" style="text-align:right"><b>${fmt1(suma(reps.filter(r=>r.pl===x.n),'m3'))}</b></td>`).join('')}${plsV.length>1?`<td class="num" style="text-align:right"><b>${fmt1(tot)}</b></td>`:''}</tr></tbody></table></div>`:'<p class="note">Sin producción este día.</p>'}</section>
+     <tr><td><b>Total</b></td>${plsV.map(x=>`<td class="num" style="text-align:right"><b>${fmt1(diaDe(D,f,x.n).m3)}</b></td>`).join('')}${plsV.length>1?`<td class="num" style="text-align:right"><b>${fmt1(tot)}</b></td>`:''}</tr></tbody></table></div>
+     ${reps.some(r=>r.obs)?`<p class="note" style="margin:10px 0 0">${reps.filter(r=>r.obs).map(r=>`<b>${corto(r.pl)}:</b> ${esc(r.obs)}`).join(' · ')}</p>`:''}`:'<p class="note">Todavía no se reporta la producción de este día.</p>'}</section>
     <section class="card s6"><h3>Paros del día</h3><p class="cap">${paros.length} registro${paros.length===1?'':'s'} · el preventivo se marca solo</p>
-     ${paros.length?paros.map(x=>`<div class="inc"><div class="h"><b>${esc(x.c)}</b><span class="pill ${x.tp==='Preventivo'?(x.c==='Preventivo excedido'?'warn':'blue'):'bad'}">${esc(tipoCorto(x.tp))}</span></div><p>${PL?'':esc(corto(x.pl))+' · '}${esc(x.t)} · ${h12(x.i)} a ${x.fin?h12(x.fin):'…'}${x.m?' · <b>'+durTxt(x.m)+'</b>':''}${x.e?' · '+esc(x.e):''}</p>${x.tx?`<span class="note">${esc(x.tx)}${x.n&&!/^Sheet/.test(x.n)?' · '+esc(x.n.split(' ')[0]):''}</span>`:''}</div>`).join(''):'<p class="note">Sin paros registrados.</p>'}</section>
+     ${paros.length?paros.map(x=>`<div class="inc"><div class="h"><b>${x.c?esc(x.c):'Causa por definir'}</b><span class="pill ${x.est==='Abierto'?'bad':x.tp==='Preventivo'?(x.c==='Preventivo excedido'?'warn':'blue'):'bad'}">${x.est==='Abierto'?'En curso':esc(tipoCorto(x.tp))}</span></div><p>${PL?'':esc(corto(x.pl))+' · '}${esc(x.t)} · ${h12(x.i)} a ${x.fin?h12(x.fin):'…'}${x.m?' · <b>'+durTxt(x.m)+'</b>':''}${x.e?' · '+esc(x.e):''}</p>${x.tx||x.n?`<span class="note">${esc(x.tx)}${x.n&&!/^Sheet|^Automático/.test(x.n)?(x.tx?' · ':'')+esc(String(x.n).split(' ')[0]):''}</span>`:''}${can('paro')&&x.est==='Cerrado'&&x.o!=='Automático'&&!x.pend&&(can('todas')||x.f>=minFecha())?` <button class="lnk no-print" data-cerrar="${esc(x.id)}">Corregir</button>`:''}</div>`).join(''):'<p class="note">Sin paros registrados.</p>'}</section>
     <section class="card s12"><h3>Plantas</h3><p class="cap">${D.plantas.map(p=>`<span style="margin-right:16px"><span class="sw3" style="background:${colPl(p.n)}"></span>${esc(p.n)} ${estPlanta(p)}</span>`).join('')}</p></section>
    </div></div>`;
   $('#dsel').onchange=e=>{repF=e.target.value;renderRep()};
   $('#dprev').onclick=()=>{repF=fechas[i+1];renderRep()};$('#dnext').onclick=()=>{repF=fechas[i-1];renderRep()};
+  document.querySelectorAll('[data-tg]').forEach(r=>r.onclick=()=>{const d=document.querySelector(`[data-det="${r.dataset.tg}"]`);d.hidden=!d.hidden});
   conectarPlanta(renderRep);$('#pdf').onclick=()=>window.print();conectarAbiertos();
-  $('#wa').onclick=()=>{const txt=`*Trituración ${D.sitio} · ${plTxt()}*\nProducción del ${cap1(diaN(f))} ${dmy(f)}: *${fmt(tot)} m³* (meta ${fmt(md)})\n`+reps.map(r=>`• ${corto(r.pl)} ${r.t} (${r.op}): ${fmt(r.m3)} m³${r.ha?` en ${fmt1(r.ha)} h`:''}`).join('\n')+`\n`+prods.map(x=>`  ${x.p.n}: ${fmt1(x.v.reduce((a,b)=>a+b,0))} m³`).join('\n')+(pM.length?`\nParos: ${durTxt(suma(pM,'m'))} (${pM.map(x=>x.c).join(', ')})`:'')+`\nAcumulado del mes: ${fmt(acum)} de ${fmt(D.cfg.meta)} m³`;open('https://wa.me/?text='+encodeURIComponent(txt),'_blank')};
+  $('#wa').onclick=()=>{const txt=`*Trituración ${D.sitio} · ${plTxt()}*\nProducción del ${cap1(diaN(f))} ${dmy(f)}: *${fmt(tot)} m³* (meta ${fmt(md)})\n`+prods.map(x=>`  ${x.p.n}: ${fmt1(x.v.reduce((a,b)=>a+b,0))} m³`).join('\n')+
+    (filasT.length?`\nCarga a tolva:\n`+filasT.map(r=>`• ${corto(r.pl)} ${r.tn} (${r.ops}): ${fmt(r.cub)} cub. · ${fmt1(r.m3)} m³ en ${fmt1(r.h)} h`).join('\n'):'')+(pM.length?`\nParos: ${durTxt(suma(pM,'m'))} (${pM.map(x=>x.c||'sin causa').join(', ')})`:'')+`\nAcumulado del mes: ${fmt(acum)} de ${fmt(D.cfg.meta)} m³`;open('https://wa.me/?text='+encodeURIComponent(txt),'_blank')};
 }
 function abiertosHTML(){const a=D.paros.filter(x=>x.est==='Abierto'&&enPlanta(x.pl,PL));if(!a.length)return'';
-  return`<section class="card s12 kc" style="border-top-color:var(--bad)"><h3>Paro abierto</h3>${a.map(x=>`<div class="alrow"><div><b>${esc(x.pl)} · ${esc(x.c)}</b>${x.e?' · '+esc(x.e):''}<br><span class="note">Desde las ${h12(x.i)} del ${dm(x.f)} · avisó ${esc(x.n)}${x.tx?' · '+esc(x.tx):''}</span></div><div>${can('paro')?`<button class="btn small ghost" data-cerrar="${x.id}">Terminar paro</button>`:'<span class="pill bad">En paro</span>'}</div></div>`).join('')}</section>`}
-function conectarAbiertos(){document.querySelectorAll('[data-cerrar]').forEach(b=>b.onclick=()=>{PAROSEL=b.dataset.cerrar;tab='registro';view='cerrar';render()})}
+  return`<section class="card s12 kc" style="border-top-color:var(--bad)"><h3>Paro en curso</h3>${a.map(x=>`<div class="alrow"><div><b>${esc(x.pl)} · ${x.c?esc(x.c):'Causa por definir'}</b>${x.e?' · '+esc(x.e):''}<br><span class="note">Desde las ${h12(x.i)} del ${dm(x.f)} · avisó ${esc(x.n)}${x.tx?' · '+esc(x.tx):''}</span></div><div>${can('paro')?`<button class="btn small ghost" data-cerrar="${esc(x.id)}">Terminar paro</button>`:'<span class="pill bad">En paro</span>'}</div></div>`).join('')}</section>`}
+function conectarAbiertos(){document.querySelectorAll('[data-cerrar]').forEach(b=>b.onclick=()=>{PAROSEL=b.dataset.cerrar;tab='registro';view='cerrar';F=null;render()})}
 
 /* ===================== Dashboard ===================== */
 async function datosPeriodo(desde,hasta){if(desde>=D.desde&&hasta<=D.hasta)return D;const k=desde+'|'+hasta;if(CACHE[k])return CACHE[k];
@@ -355,23 +469,23 @@ async function renderDash(){
   const desde=DS.mes+'-01',fm=finMes(DS.mes),hasta=fm<D.hoy?fm:D.hoy;
   let X;try{X=await datosPeriodo(desde,hasta)}catch(e){if(e.message!=='sesion')$('#main').innerHTML=`<div class="empty">${esc(e.message)}<br><button class="btn small ghost" style="margin-top:10px" onclick="renderDash()">Reintentar</button></div>`;return}
   if(tab!=='dash')return;
-  const reps=X.rep.filter(r=>r.f>=desde&&r.f<=hasta&&enPlanta(r.pl,PL)),paros=X.paros.filter(x=>x.f>=desde&&x.f<=hasta&&enPlanta(x.pl,PL)),prod=X.prod.filter(x=>x.f>=desde&&x.f<=hasta&&enPlanta(x.pl,PL));
-  const tot=suma(reps,'m3'),R=rend(reps),dhM=diasHabiles(desde,fm),dhT=diasHabiles(desde,hasta<D.hoy?hasta:addD(D.hoy,-1)>=desde?addD(D.hoy,-1):desde);
+  const ds=diasDe(X,desde,hasta,PL),paros=X.paros.filter(x=>x.f>=desde&&x.f<=hasta&&enPlanta(x.pl,PL)),prod=X.prod.filter(x=>x.f>=desde&&x.f<=hasta&&enPlanta(x.pl,PL));
+  const alim=X.alim.filter(a=>a.f>=desde&&a.f<=hasta&&enPlanta(a.pl,PL));
+  const tot=suma(ds,'m3'),R=rend(ds),dhM=diasHabiles(desde,fm),dhT=diasHabiles(desde,hasta<D.hoy?hasta:addD(D.hoy,-1)>=desde?addD(D.hoy,-1):desde);
   const meta=D.cfg.meta,eq=D.cfg.equil,esperado=fm<D.hoy?meta:meta*dhT/Math.max(1,dhM);
-  const diasProd=new Set(reps.filter(r=>r.m3>0).map(r=>r.f)).size;
+  const diasProd=new Set(ds.filter(d=>d.m3>0).map(d=>d.f)).size;
   const proy=fm<D.hoy?tot:(dhT?tot/dhT*dhM:0);
-  const conH=reps.filter(r=>r.ha!==null),hp=suma(conH,'hp'),ha=suma(conH,'ha');
-  const pTipo={};paros.forEach(x=>{const k=x.c==='Mantenimiento preventivo'?'Preventivo':x.c==='Preventivo excedido'?'Preventivo excedido':x.tp;pTipo[k]=(pTipo[k]||0)+(x.m||0)});
-  const paroH=Object.entries(pTipo).filter(([k])=>k!=='Preventivo').reduce((s,[,v])=>s+v,0)/60,progH=suma(reps,'hp');
-  const conInt=reps.filter(r=>r.int!==null);
-  // diaria apilada por planta
-  const serie=[];for(let d=desde;d<=fm;d=addD(d,1))serie.push([d,D.plantas.map(p=>suma(reps.filter(r=>r.f===d&&r.pl===p.n),'m3'))]);
+  const conH=ds.filter(d=>d.ha!==null),hp=suma(conH,'hp'),ha=suma(conH,'ha');
+  const pTipo={};paros.filter(x=>x.est==='Cerrado').forEach(x=>{const k=x.c==='Mantenimiento preventivo'?'Preventivo':x.c==='Preventivo excedido'?'Preventivo excedido':x.tp;pTipo[k]=(pTipo[k]||0)+(x.m||0)});
+  const paroH=Object.entries(pTipo).filter(([k])=>k!=='Preventivo').reduce((s,[,v])=>s+v,0)/60,progH=suma(ds,'hp');
+  const conInt=ds.filter(d=>d.int>0&&d.limo!==null);
+  const serie=[];for(let d=desde;d<=fm;d=addD(d,1))serie.push([d,D.plantas.map(p=>enPlanta(p.n,PL)?diaDe(X,d,p.n).m3:0)]);
   const mdia=meta/Math.max(1,dhM),smx=Math.max(mdia*1.15,...serie.map(s=>s[1].reduce((a,b)=>a+b,0)));
   const pp=D.prods.map(p=>[p.n,suma(prod.filter(x=>x.id===p.id),'q')]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]),ppx=Math.max(1,...pp.map(x=>x[1]));
-  const cz={};paros.filter(x=>x.tp!=='Preventivo'||x.c==='Preventivo excedido').forEach(x=>cz[x.c]=(cz[x.c]||0)+(x.m||0));const czs=Object.entries(cz).sort((a,b)=>b[1]-a[1]),czx=Math.max(1,...czs.map(x=>x[1]));
-  const porPl=D.plantas.filter(p=>enPlanta(p.n,PL)).map(p=>{const rr=reps.filter(r=>r.pl===p.n),rn=rend(rr);return{p,m:suma(rr,'m3'),d:new Set(rr.filter(r=>r.m3>0).map(r=>r.f)).size,rn,par:suma(paros.filter(x=>x.pl===p.n&&(x.tp!=='Preventivo'||x.c==='Preventivo excedido')),'m')/60}});
-  const ops={};reps.filter(r=>r.op&&!/^Sin dato/.test(r.op)).forEach(r=>{const o=ops[r.op]=ops[r.op]||{n:r.op,t:0,rr:[]};o.t++;o.rr.push(r)});
-  const opsL=Object.values(ops).map(o=>Object.assign(o,{m:suma(o.rr,'m3'),rn:rend(o.rr)})).sort((a,b)=>b.m-a.m);
+  const cz={};paros.filter(x=>x.est==='Cerrado'&&(x.tp!=='Preventivo'||x.c==='Preventivo excedido')).forEach(x=>cz[x.c]=(cz[x.c]||0)+(x.m||0));const czs=Object.entries(cz).sort((a,b)=>b[1]-a[1]),czx=Math.max(1,...czs.map(x=>x[1]));
+  const porPl=D.plantas.filter(p=>enPlanta(p.n,PL)).map(p=>{const dd=ds.filter(d=>d.pl===p.n),rn=rend(dd);return{p,m:suma(dd,'m3'),d:dd.filter(d=>d.m3>0).length,rn,par:suma(paros.filter(x=>x.pl===p.n&&x.est==='Cerrado'&&(x.tp!=='Preventivo'||x.c==='Preventivo excedido')),'m')/60}});
+  const ops={};alim.forEach(a=>{const o=ops[a.op]=ops[a.op]||{n:a.op,ts:new Set(),cub:0,m3:0,min:0};o.ts.add(a.f+a.pl+a.t);o.cub+=a.cub;o.m3+=a.m3;o.min+=a.min});
+  const opsL=Object.values(ops).sort((a,b)=>b.m3-a.m3);
   const TC={'Preventivo':'var(--brandgray)','Preventivo excedido':'var(--orange)','Mecánica · equipo de trituración':'var(--bad)','Mecánica · equipo amarillo':'#8a5cd0','No mecánica':'var(--blue)'};
   const tiposOrd=['Mecánica · equipo de trituración','Mecánica · equipo amarillo','No mecánica','Preventivo excedido','Preventivo'].filter(k=>pTipo[k]);
   const tx=Math.max(1,...tiposOrd.map(k=>pTipo[k]));
@@ -387,14 +501,14 @@ async function renderDash(){
     <div class="mf"><span>${Math.round(pct(tot,meta))}% de la meta · esperado a la fecha ${fmt(esperado)} m³</span><span>Equilibrio ${fmt(eq)} m³</span></div></div></div>
     <div class="st num"><div><b>${diasProd?fmt(tot/diasProd):'–'}</b><span>m³ por día producido</span></div><div><b>${fmt(mdia)}</b><span>Meta por día hábil (${dhM} días)</span></div>
     <div><b style="color:${proy>=meta?'var(--ok)':proy>=eq?'var(--accent-ink)':'var(--bad)'}">${Math.round(pct(proy,meta))}%</b><span>${fm<D.hoy?'Cumplimiento del mes':'Proyección contra la meta'}</span></div><div><b>${fmt(Math.max(0,meta-tot))}</b><span>m³ que faltan para la meta</span></div></div></section>
-   <div class="card s3 tile-k kc" style="border-top-color:${R.n?(R.rel>=.95?'var(--ok)':R.rel>=.8?'var(--warn)':'var(--bad)'):'var(--line)'}"><div class="kt"><span class="l">Rendimiento contra capacidad</span></div><span class="v num">${R.n?Math.round(R.rel*100)+'%':'–'}</span><span class="l">${R.n?`${fmt1(R.mh)} m³/h · capacidad ${fmt(R.cap)} m³/h · ${R.n} turnos con horas`:'Sin turnos con horas de alimentación'}</span></div>
+   <div class="card s3 tile-k kc" style="border-top-color:${R.n?(R.rel>=.95?'var(--ok)':R.rel>=.8?'var(--warn)':'var(--bad)'):'var(--line)'}"><div class="kt"><span class="l">Rendimiento contra capacidad</span></div><span class="v num">${R.n?Math.round(R.rel*100)+'%':'–'}</span><span class="l">${R.n?`${fmt1(R.mh)} m³/h · capacidad ${fmt(R.cap)} m³/h · ${R.n} días con horas`:'Sin días con horas de alimentación'}</span></div>
    <div class="card s3 tile-k kc"><div class="kt"><span class="l">Disponibilidad</span></div><span class="v num">${hp?Math.round(pct(ha,hp))+'%':'–'}</span><span class="l">${fmt1(ha)} h de alimentación de ${fmt(hp)} h programadas</span></div>
    <div class="card s3 tile-k kc" style="border-top-color:${paroH?'var(--bad)':'var(--line)'}"><div class="kt"><span class="l">Horas de paro</span></div><span class="v num">${fmt1(paroH)} h</span><span class="l">${progH?Math.round(pct(paroH,progH))+'% del tiempo programado · ':''}sin preventivo (${fmt1((pTipo.Preventivo||0)/60)} h)</span></div>
-   <div class="card s3 tile-k kc"><div class="kt"><span class="l">Limo</span></div><span class="v num">${conInt.length?Math.round(pct(suma(conInt,'limo'),suma(conInt,'int')))+'%':'–'}</span><span class="l">${conInt.length?`${fmt(suma(conInt,'limo'))} m³ de ${fmt(suma(conInt,'int'))} m³ a tolva`:'Se calcula cuando se reportan las cubetas a tolva'}</span></div>
+   <div class="card s3 tile-k kc"><div class="kt"><span class="l">Limo</span></div><span class="v num">${conInt.length?Math.round(pct(suma(conInt,'limo'),suma(conInt,'int')))+'%':'–'}</span><span class="l">${conInt.length?`${fmt(suma(conInt,'limo'))} m³ de ${fmt(suma(conInt,'int'))} m³ a tolva`:'Se calcula con la carga a tolva y la producción del día'}</span></div>
    <section class="card s12"><h3>Producción diaria</h3><p class="cap">m³ de producto terminado por día y planta. La línea punteada es la meta por día hábil (${fmt(mdia)} m³).</p>
     <div class="legend">${D.plantas.filter(p=>enPlanta(p.n,PL)).map(p=>`<span><i style="background:${colPl(p.n)}"></i>${esc(p.n)}</span>`).join('')}<span><i class="ln"></i>Meta por día</span></div>
-    <div class="scols"><em class="meta" style="bottom:${mdia/smx*200+22}px"></em>${serie.map(([d,v])=>{const t=v.reduce((a,b)=>a+b,0);return`<div class="c ${t?'':'z'} ${habil(d)?'':'nh'}" title="${dmy(d)}: ${fmt(t)} m³${v.length>1?' ('+D.plantas.map((p,k)=>corto(p.n)+' '+fmt(v[k])).join(' · ')+')':''}"><em class="num">${t?fmt(t):''}</em><div class="stk" style="height:${t?Math.max(3,t/smx*200):3}px">${D.plantas.map((p,k)=>v[k]&&enPlanta(p.n,PL)?`<i style="flex:${v[k]};background:${colPl(p.n)}"></i>`:'').join('')}</div><span>${+d.slice(8)}</span></div>`}).join('')}</div></section>
-   <section class="card s6"><h3>Por planta</h3><p class="cap">Rendimiento = m³ ÷ horas de alimentación (solo turnos con horas)</p>
+    <div class="scols"><em class="meta" style="bottom:${mdia/smx*200+22}px"></em>${serie.map(([d,v])=>{const t=v.reduce((a,b)=>a+b,0);return`<div class="c ${t?'':'z'} ${habil(d)?'':'nh'}" title="${dmy(d)}: ${fmt(t)} m³${v.length>1?' ('+D.plantas.map((p,k)=>corto(p.n)+' '+fmt(v[k])).join(' · ')+')':''}"><em class="num">${t?fmt(t):''}</em><div class="stk" style="height:${t?Math.max(3,t/smx*200):3}px">${D.plantas.map((p,k)=>v[k]?`<i style="flex:${v[k]};background:${colPl(p.n)}"></i>`:'').join('')}</div><span>${+d.slice(8)}</span></div>`}).join('')}</div></section>
+   <section class="card s6"><h3>Por planta</h3><p class="cap">Rendimiento = m³ ÷ horas de alimentación (solo días con horas)</p>
     <div class="tbl"><table><thead><tr><th>Planta</th><th style="text-align:right">m³</th><th style="text-align:right">Días</th><th style="text-align:right">m³/h</th><th style="text-align:right">Capacidad</th><th style="text-align:right">Paros</th></tr></thead><tbody>
     ${porPl.map(x=>`<tr><td><span class="sw3" style="background:${colPl(x.p.n)}"></span>${esc(x.p.n)}${x.p.est!=='Operando'?`<br><span class="note">${esc(x.p.est)}</span>`:''}</td><td class="num" style="text-align:right"><b>${fmt(x.m)}</b></td><td class="num" style="text-align:right">${x.d}</td><td class="num" style="text-align:right">${x.rn.n?fmt1(x.rn.mh):'–'}</td><td style="text-align:right">${x.rn.n?relPill(x.rn.rel).replace(' de la capacidad',''):'–'}</td><td class="num" style="text-align:right">${fmt1(x.par)} h</td></tr>`).join('')}</tbody></table></div></section>
    <section class="card s6"><h3>Por producto</h3><p class="cap">m³ pasados a pila en el mes</p>
@@ -403,17 +517,18 @@ async function renderDash(){
     ${tiposOrd.length?`<div class="hbars">${tiposOrd.map(k=>`<div><span>${esc(tipoCorto(k))}</span><i><b style="width:${pTipo[k]/tx*100}%;background:${TC[k]}"></b></i><em class="num">${fmt1(pTipo[k]/60)} h</em></div>`).join('')}</div>`:'<p class="note">Sin paros.</p>'}</section>
    <section class="card s6"><h3>Causas de paro</h3><p class="cap">Horas por causa, sin el preventivo</p>
     ${czs.length?`<div class="hbars">${czs.slice(0,8).map(([n,v])=>`<div><span>${esc(n)}</span><i><b style="width:${v/czx*100}%;background:var(--bad)"></b></i><em class="num">${fmt1(v/60)} h</em></div>`).join('')}</div>`:'<p class="note">Sin paros.</p>'}</section>
-   <section class="card s12"><h3>Rendimiento por operador</h3><p class="cap">Turnos reportados en la app (el histórico del sheet no dice quién operó)</p>
-    ${opsL.length?`<div class="tbl"><table><thead><tr><th>Operador</th><th style="text-align:right">Turnos</th><th style="text-align:right">m³</th><th style="text-align:right">Horas</th><th style="text-align:right">m³/h</th><th style="text-align:right">Capacidad</th></tr></thead><tbody>${opsL.map(o=>`<tr><td>${esc(o.n)}</td><td class="num" style="text-align:right">${o.t}</td><td class="num" style="text-align:right"><b>${fmt(o.m)}</b></td><td class="num" style="text-align:right">${fmt1(o.rn.h)}</td><td class="num" style="text-align:right">${o.rn.n?fmt1(o.rn.mh):'–'}</td><td style="text-align:right">${o.rn.n?relPill(o.rn.rel).replace(' de la capacidad',''):'–'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">Todavía no hay turnos reportados en la app en este mes.</p>'}</section>
+   <section class="card s12"><h3>Carga a tolva por operador</h3><p class="cap">Material integral que cada operador cargó en el mes (el histórico del sheet no dice quién operó)</p>
+    ${opsL.length?`<div class="tbl"><table><thead><tr><th>Operador</th><th style="text-align:right">Turnos</th><th style="text-align:right">Cubetas</th><th style="text-align:right">m³ integral</th><th style="text-align:right">Horas</th><th style="text-align:right">m³/h integral</th></tr></thead><tbody>${opsL.map(o=>`<tr><td>${esc(o.n)}</td><td class="num" style="text-align:right">${o.ts.size}</td><td class="num" style="text-align:right">${fmt(o.cub)}</td><td class="num" style="text-align:right"><b>${fmt(o.m3)}</b></td><td class="num" style="text-align:right">${fmt1(o.min/60)}</td><td class="num" style="text-align:right">${o.min?fmt1(o.m3/(o.min/60)):'–'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">Todavía no hay cargas a tolva en la app en este mes.</p>'}</section>
   </div>`;
   $('#fm').onchange=e=>{DS.mes=e.target.value;renderDash()};
   $('#fp').onchange=e=>{PL=e.target.value;store.set(PLK,PL);renderDash()};conectarAbiertos();
   $('#xls').onclick=()=>excel(`Trituracion_${DS.mes}_${(PL||'Ambas').replace(/\s+/g,'_')}.xlsx`,[
-    ['Por día',[['Fecha','Planta','m³'].concat([]),...serie.flatMap(([d,v])=>D.plantas.map((p,k)=>[d,p.n,v[k]]).filter(r=>r[2]))]],
-    ['Turnos',[['Fecha','Planta','Turno','Operador','Apoyo','Inicio alimentación','Fin alimentación','Horas programadas','Horas de alimentación','m³','m³/h','Minutos de paro','Integral m³','Limo m³','Observación'],...reps.map(r=>[r.f,r.pl,r.t,r.op,r.ap,r.ia,r.fa,r.hp,r.ha,r.m3,r.ha?Math.round(r.m3/r.ha*10)/10:'',r.mp,r.int,r.limo,r.obs])]],
-    ['Paros',[['Fecha','Planta','Turno','Tipo','Causa','Equipo','Inicio','Fin','Minutos','Qué pasó'],...paros.map(x=>[x.f,x.pl,x.t,x.tp,x.c,x.e,x.i,x.fin,x.m,x.tx])]],
+    ['Por día',[['Fecha','Planta','Producto terminado m³','Integral m³','Limo m³','Horas de alimentación','Horas programadas','Minutos de paro','Minutos de preventivo'],...ds.sort((a,b)=>(a.f+a.pl).localeCompare(b.f+b.pl)).map(d=>[d.f,d.pl,d.m3,d.int,d.limo,d.ha,d.hp,d.mp,d.mv])]],
+    ['Carga a tolva',[['Fecha','Planta','Turno','Desde','Hasta','Minutos','Cubetas','m³ integral','Operador'],...alim.map(a=>[a.f,a.pl,a.t,a.i,a.fin,a.min,a.cub,a.m3,a.op])]],
+    ['Paros',[['Fecha','Planta','Turno','Tipo','Causa','Equipo','Inicio','Fin','Minutos','Qué pasó','Estado'],...paros.map(x=>[x.f,x.pl,x.t,x.tp,x.c,x.e,x.i,x.fin,x.m,x.tx,x.est])]],
     ['Por producto',[['Producto','m³'],...pp]]]);
 }
+
 let XLSXP=null;
 function cargarXLSX(){return XLSXP||(XLSXP=new Promise((ok,ko)=>{if(window.XLSX)return ok();const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;s.onerror=()=>{XLSXP=null;ko(new Error('No se pudo cargar el generador de Excel'))};document.head.appendChild(s)}))}
 async function excel(nombre,hojas){try{await cargarXLSX();const wb=XLSX.utils.book_new();hojas.forEach(([n,a])=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(a),n.slice(0,31)));XLSX.writeFile(wb,nombre)}catch(e){toast(e.message)}}
@@ -438,7 +553,7 @@ async function renderBD(){
 const CK='dc_trit_cache_v1';
 function guardarCache(j){try{localStorage.setItem(CK,JSON.stringify({u:S.u,t:Date.now(),d:j}))}catch(e){try{localStorage.removeItem(CK)}catch(_){}}}
 function leerCache(){const c=store.get(CK);return c&&S&&c.u===S.u&&c.d&&c.d.ok?c:null}
-function usarDatos(j){D=j;Object.keys(CACHE).forEach(k=>delete CACHE[k]);Object.keys(BDC).forEach(k=>delete BDC[k]);
+function usarDatos(j){D=j;D.alim=D.alim||[];D.dias=D.dias||[];aplicarCola();Object.keys(CACHE).forEach(k=>delete CACHE[k]);Object.keys(BDC).forEach(k=>delete BDC[k]);
   if(PL===null){const g=store.get(PLK);PL=g!==null&&(g===''||D.plantas.some(p=>p.n===g))?g:''}}
 async function recargar(){const j=await api('trit_data');if(!j.ok)throw new Error(j.error||'No se pudo leer Trituración');guardarCache(j);usarDatos(j)}
 async function refrescoFondo(){const b=$('#refb');b&&b.classList.add('spin');
@@ -451,4 +566,4 @@ async function boot(){const c=cargaForzada()?null:leerCache();
   try{await recargar();render()}
   catch(e){if(e.message!=='sesion')$('#app').innerHTML=`<div class="wrap" style="min-height:100vh;display:grid;place-items:center;text-align:center"><div><img src="${temaActual()==='dark'?LOGO_D:LOGO_L}" alt="Duracreto" style="width:200px;max-width:60vw;margin:0 auto 18px;display:block"><p>${esc(e.message)}</p><button class="btn small ghost" onclick="location.reload()">Reintentar</button> <a class="btn small ghost" href="./" style="text-decoration:none">Volver a Duracreto 360</a></div></div>`}}
 setInterval(()=>{if(D&&document.visibilityState==='visible'&&Date.now()-((leerCache()||{}).t||0)>300000)refrescoFondo()},60000);
-if(S&&S.token&&ROL())boot();
+if(S&&S.token&&ROL()){boot().then(()=>{pintarCola();procesarCola()})}
