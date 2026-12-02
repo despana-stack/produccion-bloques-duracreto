@@ -480,3 +480,11 @@ th small{text-transform:none;font-weight:500;letter-spacing:0}
 .mig .cred{background:var(--hero-a);border-radius:10px;padding:2px 8px;font-weight:700}
 .mig .btn+.btn{margin-top:8px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* Hora en 12 h con AM/PM */
+.h12{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center}
+.h12 select.in-ctl{padding-left:10px;padding-right:6px;text-align:center;min-width:0}
+.h12sep{font-weight:800;font-size:18px}
+.h12 .ampm{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.h12 .ampm button{border:1.5px solid var(--line);background:var(--surface);color:inherit;border-radius:10px;padding:8px 0;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
+.h12 .ampm button[aria-pressed="true"]{border-color:var(--ink);background:var(--yellow);color:#12130F}
+.err .h12 select.in-ctl,.err .h12 .ampm button{border-color:var(--bad)}

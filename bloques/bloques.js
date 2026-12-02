@@ -69,6 +69,18 @@ function limpiezaAntes(r){const fin=relT(r.turno,r.hora);let t=0;DB.paros.forEac
 function horasEfC(r){const he=horasEf(r.turno,r.hora);return Math.max(0,Math.round((he-limpiezaAntes(r)/60)*100)/100)}
 function paroNeto(L){const g={};let tot=0;L.forEach(p=>{tot+=+p.minutos||0;if((p.causaRev||p.causa)==='MAN'){const k=p.fecha+p.turno+p.equipo;g[k]=(g[k]||0)+(+p.minutos||0)}});return tot-Object.values(g).reduce((s,v)=>s+Math.min(LIMP_MAX,v),0)}
 function horasEf(turno,hm){const st={A:6,B:14,C:22}[turno];const [h,m]=hm.split(':').map(Number);let e=((h+m/60)-st+24)%24;return Math.round(Math.min(CFG.horasTurno,e)*100)/100}
+/* Hora en formato de 12 h (hora · minutos · AM/PM). El valor guardado sigue siendo "HH:MM" de 24 h en un input oculto con el mismo id. */
+function hora12(id,v){const o=(a,b,pad)=>Array.from({length:b-a+1},(_,i)=>{const n=a+i;return`<option value="${n}">${pad?String(n).padStart(2,'0'):n}</option>`}).join('');
+  return`<input type="hidden" id="${id}" data-h12 value="${v||''}"><div class="h12" data-for="${id}"><select class="in-ctl" data-p="h" aria-label="Hora"><option value="">--</option>${o(1,12)}</select><span class="h12sep">:</span><select class="in-ctl" data-p="m" aria-label="Minutos"><option value="">--</option>${o(0,59,1)}</select><div class="ampm" role="group" aria-label="AM o PM"><button type="button" data-ap="AM" aria-pressed="false">AM</button><button type="button" data-ap="PM" aria-pressed="false">PM</button></div></div>`}
+function armarHora12(inp){if(inp._h12)return;inp._h12=1;const box=document.querySelector(`.h12[data-for="${inp.id}"]`);if(!box)return;
+  const H=box.querySelector('[data-p="h"]'),M=box.querySelector('[data-p="m"]'),B=[...box.querySelectorAll('[data-ap]')];let ap='';
+  const d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
+  const pinta=v=>{const m=/^(\d{1,2}):(\d{2})/.exec(v||'');if(!m){H.value='';M.value='';ap=''}else{const h=+m[1];H.value=String(h%12||12);M.value=String(+m[2]);ap=h<12?'AM':'PM'}B.forEach(b=>b.setAttribute('aria-pressed',b.dataset.ap===ap))};
+  const arma=()=>{let v='';if(H.value!==''&&M.value!==''&&ap){const h=(+H.value%12)+(ap==='PM'?12:0);v=String(h).padStart(2,'0')+':'+String(+M.value).padStart(2,'0')}d.set.call(inp,v);inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}))};
+  Object.defineProperty(inp,'value',{configurable:true,get(){return d.get.call(inp)},set(v){d.set.call(inp,v);pinta(v)}});
+  H.onchange=arma;M.onchange=arma;B.forEach(b=>b.onclick=()=>{ap=b.dataset.ap;B.forEach(x=>x.setAttribute('aria-pressed',x===b));arma()});
+  pinta(d.get.call(inp))}
+new MutationObserver(()=>document.querySelectorAll('input[data-h12]').forEach(armarHora12)).observe(document.documentElement,{childList:true,subtree:true});
 function minutos(a,b){const [h1,m1]=a.split(':').map(Number),[h2,m2]=b.split(':').map(Number);let d=(h2*60+m2)-(h1*60+m1);return d<0?d+1440:d}
 function nivel(i){return i>=UMBRAL.bueno?['ok','Rendimiento óptimo']:i>=UMBRAL.aceptable?['warn','Por mejorar']:['bad','Rendimiento bajo']}
 function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(t._t);t._t=setTimeout(()=>t.hidden=true,3200)}
@@ -357,7 +369,7 @@ function renderEntradaMP(){const m=$('#main');const d=new Date();const hh=pad(d.
    <div class="row2"><div class="field" data-k="cantidad"><label for="eCant">Cantidad</label><input class="in-ctl bigNum num" id="eCant" type="text" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(empF.cantidad||'')}"></div>
    <div class="field" data-k="unidad"><label for="eUni">Unidad</label><select class="in-ctl" id="eUni" ${mat?'':'disabled'}>${mat?U.map(u=>`<option ${empF.unidad===u?'selected':''}>${u}</option>`).join(''):'<option>Elija el material</option>'}</select></div></div>
    <div class="row2"><div class="field" data-k="fecha"><label for="eFecha">Fecha del ingreso</label><input class="in-ctl" type="date" id="eFecha" value="${empF.fecha||todayISO()}"></div>
-   <div class="field" data-k="hora"><label for="eHora">Hora</label><input class="in-ctl" type="time" id="eHora" value="${empF.hora||hh}"></div></div>
+   <div class="field" data-k="hora"><label for="eHora">Hora</label>${hora12('eHora',empF.hora||hh)}</div></div>
    <p class="note" style="margin:-6px 0 14px">La fecha y la hora se llenan solas; cámbielas solo si registra un ingreso que llegó antes.</p>
    <div class="field"><label for="eOrig">Proveedor u origen (opcional)</label><input class="in-ctl" id="eOrig" type="text" autocomplete="off" placeholder="Ej. Planta de trituración San Jorge" value="${esc(empF.origen||'')}"></div>
    <div class="field"><label for="eNota">Nota (opcional)</label><textarea class="in-ctl" id="eNota" placeholder="Ej. llegó con 2 bolsas rotas">${esc(empF.nota||'')}</textarea></div>
@@ -419,7 +431,7 @@ function renderForm(){
      `<div class="field" data-k="clase"><span class="lbl">¿Qué pasó?</span><div class="choice-grid" id="clase">${DANO_MOT.map(([v,d])=>`<button type="button" class="choice" data-v="${v}" aria-pressed="false">${v}<small>${d}</small></button>`).join('')}</div></div>`+
      photoField('Foto de las unidades dañadas','Tome la foto de las piezas descartadas.')+`<div class="field"><label for="obs">Observación (opcional)</label><textarea class="in-ctl" id="obs" placeholder="Ej. se cayó una tarima del montacargas en el patio"></textarea></div>`;
   }else{
-    body=fecha+turno+eqField('equipo')+`<div class="row2"><div class="field" data-k="inicio"><label for="inicio">Hora inicio del paro</label><input class="in-ctl" type="time" id="inicio"></div><div class="field" data-k="fin"><label for="fin">Hora en que arrancó</label><input class="in-ctl" type="time" id="fin"></div></div><div class="note" id="dur" style="margin:-8px 0 14px"></div>`+
+    body=fecha+turno+eqField('equipo')+`<div class="row2"><div class="field" data-k="inicio"><label for="inicio">Hora inicio del paro</label>${hora12('inicio')}</div><div class="field" data-k="fin"><label for="fin">Hora en que arrancó</label>${hora12('fin')}</div></div><div class="note" id="dur" style="margin:-8px 0 14px"></div>`+
      `<div class="field" data-k="comentario"><label for="comentario">Explique qué pasó</label><textarea class="in-ctl" id="comentario" placeholder="Ej. se rompió la balinera del vibrador; se esperó al mecánico"></textarea></div>`+
      `<div class="field" data-k="causa"><span class="lbl">Causa principal</span><span class="hint" id="sughint" style="margin-top:-2px">Escriba primero qué pasó: la app le sugerirá la causa.</span><div class="choice-grid" id="causa">${SEED.causas.map(c=>`<button type="button" class="choice" data-v="${c.id}" aria-pressed="false">${c.nombre}<small>${c.desc}</small></button>`).join('')}</div></div>`;
   }
