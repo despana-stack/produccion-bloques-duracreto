@@ -69,16 +69,21 @@ function limpiezaAntes(r){const fin=relT(r.turno,r.hora);let t=0;DB.paros.forEac
 function horasEfC(r){const he=horasEf(r.turno,r.hora);return Math.max(0,Math.round((he-limpiezaAntes(r)/60)*100)/100)}
 function paroNeto(L){const g={};let tot=0;L.forEach(p=>{tot+=+p.minutos||0;if((p.causaRev||p.causa)==='MAN'){const k=p.fecha+p.turno+p.equipo;g[k]=(g[k]||0)+(+p.minutos||0)}});return tot-Object.values(g).reduce((s,v)=>s+Math.min(LIMP_MAX,v),0)}
 function horasEf(turno,hm){const st={A:6,B:14,C:22}[turno];const [h,m]=hm.split(':').map(Number);let e=((h+m/60)-st+24)%24;return Math.round(Math.min(CFG.horasTurno,e)*100)/100}
-/* Hora en formato de 12 h (hora · minutos · AM/PM). El valor guardado sigue siendo "HH:MM" de 24 h en un input oculto con el mismo id. */
-function hora12(id,v){const o=(a,b,pad)=>Array.from({length:b-a+1},(_,i)=>{const n=a+i;return`<option value="${n}">${pad?String(n).padStart(2,'0'):n}</option>`}).join('');
-  return`<input type="hidden" id="${id}" data-h12 value="${v||''}"><div class="h12" data-for="${id}"><select class="in-ctl" data-p="h" aria-label="Hora"><option value="">--</option>${o(1,12)}</select><span class="h12sep">:</span><select class="in-ctl" data-p="m" aria-label="Minutos"><option value="">--</option>${o(0,59,1)}</select><div class="ampm" role="group" aria-label="AM o PM"><button type="button" data-ap="AM" aria-pressed="false">AM</button><button type="button" data-ap="PM" aria-pressed="false">PM</button></div></div>`}
-function armarHora12(inp){if(inp._h12)return;inp._h12=1;const box=document.querySelector(`.h12[data-for="${inp.id}"]`);if(!box)return;
-  const H=box.querySelector('[data-p="h"]'),M=box.querySelector('[data-p="m"]'),B=[...box.querySelectorAll('[data-ap]')];let ap='';
-  const d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
-  const pinta=v=>{const m=/^(\d{1,2}):(\d{2})/.exec(v||'');if(!m){H.value='';M.value='';ap=''}else{const h=+m[1];H.value=String(h%12||12);M.value=String(+m[2]);ap=h<12?'AM':'PM'}B.forEach(b=>b.setAttribute('aria-pressed',b.dataset.ap===ap))};
-  const arma=()=>{let v='';if(H.value!==''&&M.value!==''&&ap){const h=(+H.value%12)+(ap==='PM'?12:0);v=String(h).padStart(2,'0')+':'+String(+M.value).padStart(2,'0')}d.set.call(inp,v);inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}))};
+/* Hora en formato de 12 h (mismo control que Trituración): se escribe la hora y se toca a. m. o p. m.
+   El valor que usa el resto del código sigue siendo "HH:MM" de 24 h, en un input oculto con el mismo id. */
+function hora12(id,v){const ap=new Date().getHours()<12?'am':'pm';
+  return`<input type="hidden" id="${id}" data-h12 value="${v||''}"><div class="hbox" data-for="${id}" data-ap="${ap}"><input type="text" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="--:--" aria-label="Hora"><span class="apsel" role="group" aria-label="a. m. o p. m."><button type="button" data-ap="am" aria-pressed="${ap==='am'}">a. m.</button><button type="button" data-ap="pm" aria-pressed="${ap==='pm'}">p. m.</button></span></div>`}
+function armarHora12(inp){if(inp._h12)return;inp._h12=1;const c=document.querySelector(`.hbox[data-for="${inp.id}"]`);if(!c)return;
+  const T=c.querySelector('input'),B=[...c.querySelectorAll('button[data-ap]')],d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value'),p2=n=>String(n).padStart(2,'0');
+  const marca=ap=>{c.dataset.ap=ap;B.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ap===ap)))};
+  const pinta=v=>{const m=/^(\d{1,2}):(\d{2})/.exec(v||'');if(!m){T.value='';return}const h=+m[1];T.value=(h%12||12)+':'+m[2];marca(h<12?'am':'pm')};
+  const lee=()=>{const m=T.value.trim().match(/^(\d{1,2}):?(\d{2})$/);if(!m)return'';const h=+m[1],mm=+m[2];if(h<1||h>12||mm>59)return'';return p2(h%12+(c.dataset.ap==='pm'?12:0))+':'+p2(mm)};
+  const fmt=fin=>{let x=T.value.replace(/\D/g,'').slice(0,4);if(fin&&x.length&&x.length<=2)x+='00';T.value=x.length>=3?x.slice(0,-2)+':'+x.slice(-2):x};
+  const arma=()=>{const v=lee();if(v!==d.get.call(inp)){d.set.call(inp,v);inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}))}};
+  T.addEventListener('input',()=>{fmt(false);c.classList.remove('bad');arma()});
+  T.addEventListener('blur',()=>{fmt(true);c.classList.toggle('bad',!!T.value&&!lee());arma()});
+  B.forEach(b=>b.onclick=()=>{marca(b.dataset.ap);arma()});
   Object.defineProperty(inp,'value',{configurable:true,get(){return d.get.call(inp)},set(v){d.set.call(inp,v);pinta(v)}});
-  H.onchange=arma;M.onchange=arma;B.forEach(b=>b.onclick=()=>{ap=b.dataset.ap;B.forEach(x=>x.setAttribute('aria-pressed',x===b));arma()});
   pinta(d.get.call(inp))}
 new MutationObserver(()=>document.querySelectorAll('input[data-h12]').forEach(armarHora12)).observe(document.documentElement,{childList:true,subtree:true});
 function minutos(a,b){const [h1,m1]=a.split(':').map(Number),[h2,m2]=b.split(':').map(Number);let d=(h2*60+m2)-(h1*60+m1);return d<0?d+1440:d}

@@ -480,11 +480,13 @@ th small{text-transform:none;font-weight:500;letter-spacing:0}
 .mig .cred{background:var(--hero-a);border-radius:10px;padding:2px 8px;font-weight:700}
 .mig .btn+.btn{margin-top:8px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
-/* Hora en 12 h con AM/PM */
-.h12{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center}
-.h12 select.in-ctl{padding-left:10px;padding-right:6px;text-align:center;min-width:0}
-.h12sep{font-weight:800;font-size:18px}
-.h12 .ampm{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.h12 .ampm button{border:1.5px solid var(--line);background:var(--surface);color:inherit;border-radius:10px;padding:8px 0;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
-.h12 .ampm button[aria-pressed="true"]{border-color:var(--ink);background:var(--yellow);color:#12130F}
-.err .h12 select.in-ctl,.err .h12 .ampm button{border-color:var(--bad)}
+/* Hora de 12 horas con a. m./p. m. (mismo control que Trituración) */
+.hbox{display:flex;align-items:center;gap:4px;min-height:52px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);padding:4px 5px 4px 12px}
+.hbox:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+.hbox.bad,.err .hbox{border-color:var(--bad)}
+.hbox input{flex:1;min-width:58px;width:100%;border:0;outline:0;background:none;font:600 17px var(--font);color:var(--fg);padding:8px 0;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.apsel{display:flex;flex:none;background:var(--surface2);border-radius:9px;padding:3px}
+.apsel button{border:0;background:none;color:var(--muted);font:700 12px var(--font);padding:8px 6px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.apsel button[aria-pressed="true"]{background:#12130F;color:#F9D600}
+:root[data-theme="dark"] .apsel button[aria-pressed="true"]{background:#F9D600;color:#12130F}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .apsel button[aria-pressed="true"]{background:#F9D600;color:#12130F}}
