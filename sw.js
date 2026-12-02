@@ -1,5 +1,5 @@
 // Service worker: permite instalar la app y abrirla rápido. Nunca guarda datos de producción.
-const CACHE = 'produccion-bloques-v18';
+const CACHE = 'produccion-bloques-v19';
 const APP = ['./', 'index.html', 'ruta.html', 'prefabricados.html', 'config.js', 'comun/comun.js', 'bloques/bloques.css', 'bloques/imagenes.js', 'bloques/bloques.js', 'despachos/despachos.css', 'despachos/despachos.js', 'prefabricados/prefabricados.css', 'prefabricados/imagenes.js', 'prefabricados/prefabricados.js', 'trituracion.html', 'trituracion/trituracion.css', 'trituracion/trituracion.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png', 'icons/favicon-32.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(APP)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
@@ -9,8 +9,9 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || /script\.google(usercontent)?\.com$/.test(u.hostname) || u.hostname.endsWith('googleusercontent.com')) return; // API: siempre en línea
   if (u.origin === location.origin) {
-    // Archivos de la app: primero la red (para recibir actualizaciones), si no hay internet, la copia guardada
-    e.respondWith(fetch(e.request).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); return r; }).catch(() => caches.match(e.request).then(r => r || caches.match('index.html'))));
+    // Archivos de la app: primero la red (para recibir actualizaciones), si no hay internet, la copia guardada.
+    // cache:'no-cache' (2-dic): pregunta siempre al servidor si el archivo cambió, para que un Commit & Sync se vea al instante y no 10 min después
+    e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); return r; }).catch(() => caches.match(e.request).then(r => r || caches.match('index.html'))));
   } else {
     // Librerías y tipografía: primero la copia guardada
     e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(res => { const c = res.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); return res; })));
