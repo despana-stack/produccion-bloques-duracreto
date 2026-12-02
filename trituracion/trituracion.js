@@ -198,12 +198,25 @@ const minEntre=(f0,i,f1,f)=>Math.round((dOf(f1)-dOf(f0))/864e5)*1440+minOf(f)-mi
 /* Turno al que pertenece una hora de una fecha */
 function turnoEn(planta,fecha,hm){const m=minOf(hm);for(const t of turnosDe(planta,fecha)){const r=(m-minOf(t.i)+1440)%1440;if(r<largo(t.i,t.f)&&!(minOf(t.i)>minOf(t.f)&&m<minOf(t.f)))return t}return turnosDe(planta,fecha)[0]||null}
 
-/* ===================== Hora: campo de hora del teléfono (como en Bloques) + lectura en a. m./p. m. debajo, para que nadie confunda 18:00 con 6:00 ===================== */
+/* ===================== Hora en formato de 12 horas: se escribe la hora (teclado numérico) y se toca a. m. o p. m.
+   Se ve como el campo de hora de Bloques, pero no depende del reloj de 24 h del teléfono. ===================== */
 const p2=n=>String(n).padStart(2,'0');
-function horaCtl(id,hm,lbl){return`<input class="in-ctl hin" type="time" id="${id}" value="${hm||''}" aria-label="${esc(lbl||'Hora')}"><span class="h12" id="${id}_t">${hm?h12(hm):''}</span>`}
-function leerHora(id){const c=$('#'+id);return c&&/^\d{2}:\d{2}/.test(c.value)?c.value.slice(0,5):''}
-function ponerHora(id,hm){const c=$('#'+id);if(!c||!hm)return;c.value=hm;const t=$('#'+id+'_t');if(t)t.textContent=h12(hm)}
-const alCambiarHora=(id,fn)=>{const c=$('#'+id);if(!c)return;const up=()=>{const t=$('#'+id+'_t');if(t)t.textContent=c.value?h12(c.value.slice(0,5)):'';fn&&fn()};c.addEventListener('input',up);c.addEventListener('change',up)};
+function hm12(hm){const v=minOf(hm);if(isNaN(v))return{t:'',ap:''};const h=Math.floor(v/60);return{t:(h%12||12)+':'+p2(v%60),ap:h<12?'am':'pm'}}
+function horaCtl(id,hm,lbl){const x=hm12(hm),ap=x.ap||(Number(D.ahora.slice(0,2))<12?'am':'pm');
+  return`<div class="hbox" id="${id}" data-ap="${ap}"><input type="text" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="--:--" value="${x.t}" aria-label="${esc(lbl||'Hora')}">
+   <span class="apsel" role="group" aria-label="a. m. o p. m."><button type="button" data-ap="am" aria-pressed="${ap==='am'}">a. m.</button><button type="button" data-ap="pm" aria-pressed="${ap==='pm'}">p. m.</button></span></div>`}
+function leerHora(id){const c=$('#'+id);if(!c)return'';const m=c.querySelector('input').value.trim().match(/^(\d{1,2}):?(\d{2})$/);if(!m)return'';
+  const h=Number(m[1]),mm=Number(m[2]);if(h<1||h>12||mm>59)return'';return p2(h%12+(c.dataset.ap==='pm'?12:0))+':'+p2(mm)}
+function ponerHora(id,hm){const c=$('#'+id);if(!c||!hm)return;const x=hm12(hm);c.querySelector('input').value=x.t;marcarAp(c,x.ap)}
+function marcarAp(c,ap){c.dataset.ap=ap;c.querySelectorAll('[data-ap]').forEach(b=>b.tagName==='BUTTON'&&b.setAttribute('aria-pressed',String(b.dataset.ap===ap)))}
+/* Mientras escribe: «730» → «7:30», «1015» → «10:15»; al salir completa «7» → «7:00» */
+function formatoHora(i,final){let d=i.value.replace(/\D/g,'').slice(0,4);
+  if(final&&d.length&&d.length<=2)d=d+'00';
+  i.value=d.length>=3?d.slice(0,d.length-2)+':'+d.slice(-2):d}
+const alCambiarHora=(id,fn)=>{const c=$('#'+id);if(!c)return;const i=c.querySelector('input');
+  i.addEventListener('input',()=>{formatoHora(i,false);fn&&fn()});i.addEventListener('blur',()=>{formatoHora(i,true);c.classList.toggle('bad',!!i.value&&!leerHora(id));fn&&fn()});
+  i.addEventListener('focus',()=>i.select());
+  c.querySelectorAll('button[data-ap]').forEach(b=>b.onclick=()=>{marcarAp(c,b.dataset.ap);fn&&fn()})};
 const ahoraRedondo=()=>{const m=minOf(D.ahora);return hmOf(m-m%5)};
 
 /* ===================== Registro ===================== */

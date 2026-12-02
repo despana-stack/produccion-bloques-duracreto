@@ -617,3 +617,16 @@ button.lnk{border:0;background:none;padding:0;cursor:pointer;font:inherit;color:
 .hin{text-align:left}
 .h12{display:block;min-height:18px;margin-top:4px;font-size:13px;font-weight:600;color:var(--accent-ink)}
 .err .hin{border-color:var(--bad)}
+/* Hora de 12 horas con a. m./p. m. (2-dic) */
+.hbox{display:flex;align-items:center;gap:6px;min-height:52px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);padding:4px 5px 4px 14px}
+.hbox:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+.hbox.bad,.err .hbox{border-color:var(--bad)}
+.hbox input{flex:1;min-width:0;width:100%;border:0;outline:0;background:none;font:600 18px var(--font);color:var(--fg);padding:8px 0;font-variant-numeric:tabular-nums}
+.apsel{display:flex;flex:none;background:var(--surface2);border-radius:9px;padding:3px}
+.apsel button{border:0;background:none;color:var(--muted);font:700 12.5px var(--font);padding:8px 8px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.apsel button[aria-pressed="true"]{background:#12130F;color:#F9D600}
+:root[data-theme="dark"] .apsel button[aria-pressed="true"]{background:#F9D600;color:#12130F}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .apsel button[aria-pressed="true"]{background:#F9D600;color:#12130F}}
+.hbox{padding-left:12px;gap:4px}
+.hbox input{min-width:58px;font-size:17px;letter-spacing:-.01em}
+.apsel button{padding:8px 6px;font-size:12px}
