@@ -198,18 +198,12 @@ const minEntre=(f0,i,f1,f)=>Math.round((dOf(f1)-dOf(f0))/864e5)*1440+minOf(f)-mi
 /* Turno al que pertenece una hora de una fecha */
 function turnoEn(planta,fecha,hm){const m=minOf(hm);for(const t of turnosDe(planta,fecha)){const r=(m-minOf(t.i)+1440)%1440;if(r<largo(t.i,t.f)&&!(minOf(t.i)>minOf(t.f)&&m<minOf(t.f)))return t}return turnosDe(planta,fecha)[0]||null}
 
-/* ===================== Hora con a. m. / p. m. (en Honduras se usa así; el reloj del teléfono a veces muestra 24 h) ===================== */
+/* ===================== Hora: campo de hora del teléfono (como en Bloques) + lectura en a. m./p. m. debajo, para que nadie confunda 18:00 con 6:00 ===================== */
 const p2=n=>String(n).padStart(2,'0');
-function horaCtl(id,hm,lbl){const v=hm?minOf(hm):NaN,has=!isNaN(v),h=has?Math.floor(v/60):Number(D.ahora.slice(0,2)),m=has?v%60:null;
-  const mins=[];for(let i=0;i<60;i+=5)mins.push(i);if(m!==null&&!mins.includes(m)){mins.push(m);mins.sort((a,b)=>a-b)}
-  return`<div class="hctl" id="${id}" role="group" aria-label="${esc(lbl||'Hora')}"><select data-hh aria-label="Hora"><option value="">Hora</option>${[12,1,2,3,4,5,6,7,8,9,10,11].map(x=>`<option value="${x}" ${has&&(h%12||12)===x?'selected':''}>${x}</option>`).join('')}</select><span>:</span>
-   <select data-mm aria-label="Minutos"><option value="">min</option>${mins.map(x=>`<option value="${x}" ${m===x?'selected':''}>${p2(x)}</option>`).join('')}</select>
-   <select data-ap aria-label="a. m. o p. m."><option value="am" ${h<12?'selected':''}>a. m.</option><option value="pm" ${h>=12?'selected':''}>p. m.</option></select></div>`}
-function leerHora(id){const c=$('#'+id);if(!c)return'';const h=c.querySelector('[data-hh]').value,m=c.querySelector('[data-mm]').value,ap=c.querySelector('[data-ap]').value;if(!h||m==='')return'';return p2(Number(h)%12+(ap==='pm'?12:0))+':'+p2(m)}
-function ponerHora(id,hm){const c=$('#'+id);if(!c||!hm)return;const v=minOf(hm),h=Math.floor(v/60),m=v%60,mm=c.querySelector('[data-mm]');
-  if(![...mm.options].some(o=>o.value===String(m))){const o=document.createElement('option');o.value=m;o.textContent=p2(m);mm.appendChild(o)}
-  c.querySelector('[data-hh]').value=String(h%12||12);mm.value=String(m);c.querySelector('[data-ap]').value=h<12?'am':'pm'}
-const alCambiarHora=(id,fn)=>{const c=$('#'+id);c&&c.addEventListener('change',fn)};
+function horaCtl(id,hm,lbl){return`<input class="in-ctl hin" type="time" id="${id}" value="${hm||''}" aria-label="${esc(lbl||'Hora')}"><span class="h12" id="${id}_t">${hm?h12(hm):''}</span>`}
+function leerHora(id){const c=$('#'+id);return c&&/^\d{2}:\d{2}/.test(c.value)?c.value.slice(0,5):''}
+function ponerHora(id,hm){const c=$('#'+id);if(!c||!hm)return;c.value=hm;const t=$('#'+id+'_t');if(t)t.textContent=h12(hm)}
+const alCambiarHora=(id,fn)=>{const c=$('#'+id);if(!c)return;const up=()=>{const t=$('#'+id+'_t');if(t)t.textContent=c.value?h12(c.value.slice(0,5)):'';fn&&fn()};c.addEventListener('input',up);c.addEventListener('change',up)};
 const ahoraRedondo=()=>{const m=minOf(D.ahora);return hmOf(m-m%5)};
 
 /* ===================== Registro ===================== */

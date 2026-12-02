@@ -584,7 +584,6 @@ html[data-theme="dark"] .plsel button.on{background:#F9D600;color:#12130F}
 .hctl select[data-ap]{flex:1.2}
 .hctl span{font-weight:700}
 .err .hctl select{border-color:var(--bad)}
-@media (max-width:520px){.row2:has(.hctl){grid-template-columns:1fr}}
 .bell{margin-top:6px;width:100%;display:flex;align-items:center;justify-content:center;gap:10px;min-height:52px;border:0;border-radius:12px;background:var(--bad);color:#fff;font-weight:700;font-size:16px;cursor:pointer;box-shadow:0 2px 0 rgba(0,0,0,.15)}
 .bell svg{width:24px;height:24px}
 .bell:active{transform:translateY(1px)}
@@ -615,3 +614,6 @@ button.lnk{border:0;background:none;padding:0;cursor:pointer;font:inherit;color:
 .dayline{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px 10px 16px;margin-bottom:16px;font-size:16px}
 .dayline .btn{margin:0}
 .inc button.lnk{font-size:13px}
+.hin{text-align:left}
+.h12{display:block;min-height:18px;margin-top:4px;font-size:13px;font-weight:600;color:var(--accent-ink)}
+.err .hin{border-color:var(--bad)}
