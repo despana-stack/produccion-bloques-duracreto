@@ -1,5 +1,5 @@
 /* Trituración de agregados · lógica de la página (módulo de Duracreto 360)
-   1-dic-2026, chat «Trituración» · 2-dic: carga a tolva por hora, producción del día, campana de paro, horas a. m./p. m. y envío en segundo plano. Decisiones: claude/decisiones-trituracion.md · Mapa: claude/mapa-codigo.md
+   1-dic-2026, chat «Trituración» · 2-dic: carga a tolva por hora, producción (3-dic: una por turno), campana de paro, horas a. m./p. m. y envío en segundo plano. Decisiones: claude/decisiones-trituracion.md · Mapa: claude/mapa-codigo.md
    Armazón (menú, sesión, caché, tema) copiado de prefabricados.js para que se vea y funcione igual. */
 
 /* ===================== Conexión con Duracreto 360 (misma sesión, mismos usuarios) ===================== */
@@ -181,9 +181,9 @@ function aplicar(it){if(!D)return;const r=it.rec;
     D.alim.push({id:r.cid,cid:r.cid,f:r.fecha,pl:r.planta,t:r.turno,i:r.ini,fin:r.fin,min:l,cub:Number(r.cubetas),m3:Number(r.cubetas)*plN(r.planta).cubA,op:r.operador,u:S.u,n:S.nombre,pend:true})}
   else if(it.accion==='trit_carga_quitar'){D.alim=D.alim.filter(x=>x.id!==r.id&&x.cid!==r.id)}
   else if(it.accion==='trit_prod'){if(D.rep.some(x=>x.cid===r.cid))return;const c=plN(r.planta).cubC;
-    const old=D.rep.filter(x=>x.f===r.fecha&&x.pl===r.planta).map(x=>x.r);D.rep=D.rep.filter(x=>!old.includes(x.r));D.prod=D.prod.filter(x=>!old.includes(x.r));
-    const its=r.items.map(i=>({r:r.cid,f:r.fecha,pl:r.planta,t:'Día',id:i.id,c:i.cub!==undefined?Number(i.cub):null,q:i.cub!==undefined?Number(i.cub)*c:Number(i.m3)}));
-    D.prod.push(...its);D.rep.push({r:r.cid,cid:r.cid,f:r.fecha,pl:r.planta,t:'Día',op:r.operador,n:S.nombre,m3:suma(its,'q'),obs:r.obs||'',pend:true})}
+    const tn=r.turno||'Día',old=D.rep.filter(x=>x.f===r.fecha&&x.pl===r.planta&&(x.t===tn||x.o==='Sheet')).map(x=>x.r);D.rep=D.rep.filter(x=>!old.includes(x.r));D.prod=D.prod.filter(x=>!old.includes(x.r));
+    const its=r.items.map(i=>({r:r.cid,f:r.fecha,pl:r.planta,t:tn,id:i.id,c:i.cub!==undefined?Number(i.cub):null,q:i.cub!==undefined?Number(i.cub)*c:Number(i.m3)}));
+    D.prod.push(...its);D.rep.push({r:r.cid,cid:r.cid,f:r.fecha,pl:r.planta,t:tn,o:'App',op:r.operador,n:S.nombre,m3:suma(its,'q'),obs:r.obs||'',pend:true})}
   else if(it.accion==='trit_paro'){if(D.paros.some(x=>x.cid===r.cid))return;const c=causaDe(r.causa);
     D.paros.push({id:r.cid,cid:r.cid,f:r.fecha,pl:r.planta,t:(turnoEn(r.planta,r.fecha,r.ini)||{t:''}).t,tp:c?c.tp:'',c:c?c.n:'',e:r.equipo||'',i:r.ini,fin:'',m:0,tx:r.texto||'',n:S.nombre,est:'Abierto',o:'Aviso',pend:true})}
   else if(it.accion==='trit_paro_det'){const p=paroRef(r.ref);if(!p)return;const c=causaDe(r.causa);if(c){p.c=c.n;p.tp=c.tp}if(r.equipo)p.e=r.equipo;if(r.texto)p.tx=r.texto}
@@ -225,7 +225,7 @@ function renderRegistro(){
   const h=Number(D.ahora.slice(0,2)),ay=diaAnteriorHabil();
   const avisos=[];
   if(can('prod'))operando().forEach(p=>{
-    if(ay&&!D.rep.some(r=>r.f===ay&&r.pl===p.n))avisos.push(`Falta la producción del ${diaN(ay)} ${dmy(ay)} de ${esc(p.n)}.`);
+    turnosSinProd(p.n).forEach(x=>avisos.push(`Falta la producción del ${esc(x.t)} del ${diaN(x.f)} ${dmy(x.f)} · ${esc(corto(p.n))}.`));
     const ta=turnoAhora(p.n);if(ta){const cs=D.alim.filter(a=>a.f===ta.fecha&&a.pl===p.n&&a.t===ta.t.t),ult=cs.reduce((m,a)=>Math.max(m,rel(a.fin,ta.t.i)),-1),ya=rel(D.ahora,ta.t.i);
       if(ult>=0&&ya-ult>75)avisos.push(`${esc(corto(p.n))} · ${esc(ta.t.t)}: la última carga a tolva llega hasta las ${h12(hmOf(minOf(ta.t.i)+ult))}.`);
       else if(ult<0&&ya>(ta.t.prev?D.cfg.prevMax:0)+60)avisos.push(`${esc(corto(p.n))} · ${esc(ta.t.t)}: todavía no hay carga a tolva en este turno.`)}});
@@ -240,7 +240,7 @@ function renderRegistro(){
       ${can('paro')?(a?`<button class="btn small dark" data-cerrar="${esc(a.id)}">Terminar paro</button>`:p.est==='Operando'?`<button class="bell" data-bell="${esc(p.n)}" aria-label="Avisar paro en ${esc(p.n)}">${IC.bell}<span>Avisar paro</span></button>`:''):''}</div>`}).join('')}</div>
    <div class="tiles">
     ${can('prod')?`<button class="tile t1" data-f="carga"><div class="ic">${IC.tolva}</div><div><b>Carga a tolva</b><span>Cubetas de material integral, cada hora</span></div></button>
-    <button class="tile t5" data-f="prodq"><div class="ic">${IC.turno}</div><div><b>Producción del día</b><span>Producto terminado por pila, una vez al día</span></div></button>`:''}
+    <button class="tile t5" data-f="prodq"><div class="ic">${IC.turno}</div><div><b>Producción</b><span>Producto terminado por pila, al terminar cada turno</span></div></button>`:''}
     ${can('paro')?`<button class="tile t4" data-f="paro"><div class="ic">${IC.paro}</div><div><b>Reportar paro</b><span>Un paro que ya pasó: inicio, fin y causa</span></div></button>`:''}
     <div class="tile t3 prox-t" aria-disabled="true"><div class="ic">${IC.diesel}</div><div><b>Diésel</b><span>Despachos del camión cisterna por equipo</span></div><span class="prox">Próximamente</span></div>
    </div>
@@ -250,6 +250,10 @@ function renderRegistro(){
   document.querySelectorAll('[data-bell]').forEach(b=>b.onclick=()=>campana(b.dataset.bell));
   document.querySelectorAll('[data-xf]').forEach(b=>b.onclick=()=>{FALLOS.splice(Number(b.dataset.xf),1);render()});
 }
+/* Turnos ya terminados (ayer y hoy, días hábiles) que todavía no tienen su producción */
+function turnosSinProd(pl){const out=[],ahora=D.hoy+' '+D.ahora;[diaAnteriorHabil(),D.hoy].filter(Boolean).forEach(f=>{if(!habil(f))return;
+  const reps=D.rep.filter(r=>r.f===f&&r.pl===pl);if(reps.some(r=>r.t==='Día'||r.o==='Sheet'))return;
+  turnosDe(pl,f).forEach(t=>{const fin=(minOf(t.i)>minOf(t.f)?addD(f,1):f)+' '+t.f;if(fin<=ahora&&!reps.some(r=>r.t===t.t))out.push({f,t:t.t})})});return out}
 function diaAnteriorHabil(){for(let k=1;k<=7;k++){const f=addD(D.hoy,-k);if(habil(f))return f}return null}
 function formHead(t,s){return`<div class="formhead"><button id="back" type="button" aria-label="Volver">←</button><div><h2>${t}</h2><p>${s}</p></div></div>`}
 function volver(){view='home';F=null;render()}
@@ -323,19 +327,24 @@ function formCarga(){if(!F||F.k!=='carga')nuevaCarga();
 
 /* ---------- Producción del día: primero pregunta el día ---------- */
 function formProdDia(){const ay=addD(D.hoy,-1);
-  $('#main').innerHTML=`<div class="col">${formHead('Producción del día','¿De qué día es la producción que va a reportar?')}
+  $('#main').innerHTML=`<div class="col">${formHead('Producción','¿De qué día es el turno que va a reportar?')}
    <div class="daypick"><button class="choice" data-d="${ay}" aria-pressed="true">Ayer<small>${cap1(diaN(ay))} ${dmy(ay)}</small></button><button class="choice" data-d="${D.hoy}" aria-pressed="false">Hoy<small>${cap1(diaN(D.hoy))} ${dmy(D.hoy)}</small></button></div>
-   <div class="field" style="margin-top:14px"><label for="oFecha">Otra fecha</label><input class="in-ctl" type="date" id="oFecha" max="${D.hoy}" ${minFecha()?`min="${minFecha()}"`:''}></div></div>`;
+   <div class="field" style="margin-top:14px"><label for="oFecha">Otra fecha</label><input class="in-ctl" type="date" id="oFecha" max="${D.hoy}" ${minFecha()?`min="${minFecha()}"`:''}></div>
+   <p class="note">Un turno que cruza la medianoche (7:00 p. m. a 7:00 a. m.) va con el día en que empezó.</p></div>`;
   $('#back').onclick=volver;
   const ir=f=>{if(!fechaOk(f))return toast('Esa fecha no se puede cargar'+(minFecha()?': hasta '+D.cfg.diasLider+' días atrás':''));F={k:'prod',fecha:f};view='prod';render()};
   document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>ir(b.dataset.d));$('#oFecha').onchange=e=>e.target.value&&ir(e.target.value)}
 function formProd(){if(!F||F.k!=='prod'){view='prodq';return render()}
-  if(!F.planta){const yo=yoPersonal();Object.assign(F,{planta:plantaDefecto(),op:yo?yo.n:'',unidad:store.get(UNK)||'cub',items:{},obs:''});cargarProd()}
-  const p=plantaDe(F.planta),prev=D.rep.find(r=>r.f===F.fecha&&r.pl===F.planta);
-  $('#main').innerHTML=`<div class="col">${formHead(prev?'Corregir producción':'Producción del día','Producto terminado por pila')}
+  if(!F.planta){const yo=yoPersonal();Object.assign(F,{planta:plantaDefecto(),op:yo?yo.n:'',unidad:store.get(UNK)||'cub',items:{},obs:''});F.turno=turnoProdDefecto();cargarProd()}
+  const ts=turnosDe(F.planta,F.fecha);if(!ts.some(t=>t.t===F.turno)){F.turno=turnoProdDefecto();cargarProd()}
+  const p=plantaDe(F.planta),prev=D.rep.find(r=>r.f===F.fecha&&r.pl===F.planta&&r.t===F.turno);
+  const otros=D.rep.filter(r=>r.f===F.fecha&&r.pl===F.planta&&r.t!==F.turno);
+  $('#main').innerHTML=`<div class="col">${formHead(prev?'Corregir producción':'Producción','Producto terminado por pila')}
    <div class="dayline"><span>${cap1(diaN(F.fecha))} <b>${dmy(F.fecha)}</b></span><button class="btn small ghost" id="cambiaDia">Cambiar día</button></div>
-   ${prev?`<div class="warnbox">Ya hay producción de ${esc(F.planta)} del ${dmy(F.fecha)} (${fmt(prev.m3)} m³${prev.op&&!/^Sin dato/.test(prev.op)?', '+esc(prev.op):''}). Lo que guarde ahora la reemplaza.</div>`:''}
    <div class="field"><span class="lbl">Planta</span>${choice('cPlanta',D.plantas.map(x=>[x.n,esc(x.n),x.est==='Operando'?'':esc(x.est)]),F.planta)}</div>
+   <div class="field" data-k="turno"><span class="lbl">Turno</span>${ts.length?choice('cTurno',ts.map(x=>{const r=D.rep.find(q=>q.f===F.fecha&&q.pl===F.planta&&q.t===x.t);return[x.t,esc(x.t),h12(x.i)+' a '+h12(x.f)+(r?' · ya reportó '+fmt(r.m3)+' m³':'')]}),F.turno):'<p class="note">No hay turnos configurados para esta fecha.</p>'}</div>
+   ${prev?`<div class="warnbox">Ya hay producción del ${esc(F.turno)} de ${esc(corto(F.planta))} del ${dmy(F.fecha)} (${fmt(prev.m3)} m³${prev.op&&!/^Sin dato/.test(prev.op)?', '+esc(prev.op):''}). Lo que guarde ahora la reemplaza.</div>`:''}
+   ${otros.length?`<p class="note" style="margin:-4px 0 12px">Ese día ya reportó: ${otros.map(r=>`${r.t==='Día'?'sin turno':esc(r.t)} ${fmt(r.m3)} m³${r.op&&!/^Sin dato/.test(r.op)?' ('+esc(r.op)+')':''}`).join(' · ')}. Se suma a lo que guarde ahora.</p>`:''}
    <div class="field" data-k="op"><label for="fOp">Quién reporta</label><select class="in-ctl" id="fOp">${opsOpts(F.op)}</select></div>
    <div class="field"><span class="lbl">¿Cómo lo va a escribir?</span>${choice('cUni',[['cub','En cubetas de cargadora',(p?p.cubC:2.4)+' m³ cada una'],['m3','En m³','']],F.unidad)}</div>
    <div class="matgrid">${D.prods.map(x=>`<div class="field"><label for="q_${x.id}">${esc(x.n)}</label><div class="uw"><input class="in-ctl" type="number" inputmode="decimal" min="0" step="any" id="q_${x.id}" data-q="${x.id}" value="${F.items[x.id]!==undefined?F.items[x.id]:''}" placeholder="0"><span class="u">${F.unidad==='cub'?'cub.':'m³'}</span></div></div>`).join('')}</div>
@@ -344,18 +353,23 @@ function formProd(){if(!F||F.k!=='prod'){view='prodq';return render()}
    <button class="btn primary" id="ok">${prev?'Guardar corrección':'Guardar producción'}</button></div>`;
   $('#back').onclick=volver;$('#cambiaDia').onclick=()=>{view='prodq';F=null;render()};
   const leer=()=>{F.op=$('#fOp').value;F.obs=$('#fObs').value;D.prods.forEach(x=>{const v=$('#q_'+x.id);if(v.value==='')delete F.items[x.id];else F.items[x.id]=v.value})};
-  conectarChoice((g,v)=>{leer();if(g==='cPlanta'){F.planta=v;cargarProd()}else{convertirUnidad(v)}formProd()});
+  conectarChoice((g,v)=>{leer();if(g==='cPlanta'){F.planta=v;F.turno=turnoProdDefecto();cargarProd()}else if(g==='cTurno'){F.turno=v;cargarProd()}else{convertirUnidad(v)}formProd()});
   const resumen=()=>{leer();const c=p?p.cubC:2.4,m3=Object.values(F.items).reduce((s,v)=>s+(Number(v)||0),0)*(F.unidad==='cub'?c:1);
     const d=D.dias.find(x=>x.f===F.fecha&&x.pl===F.planta),integ=suma(D.alim.filter(a=>a.f===F.fecha&&a.pl===F.planta),'m3')||(d&&d.int)||0;
     $('#sumP').innerHTML=`<div><span>Producto terminado</span><b class="num">${fmt1(m3)} m³</b></div>${integ?`<div><span>Integral cargado a tolva ese día</span><b class="num">${fmt1(integ)} m³</b></div><div><span>Limo</span><b class="num">${fmt1(integ-m3)} m³ (${Math.round(pct(integ-m3,integ))}%)</b></div>${m3>integ?'<div class="errmsg">El producto terminado es mayor que lo que entró a la tolva: revise.</div>':''}`:''}`};
   document.querySelectorAll('[data-q]').forEach(i=>i.oninput=resumen);resumen();
-  $('#ok').onclick=()=>{leer();if(!F.op)return marcarErr('op','Elija quién reporta');
+  $('#ok').onclick=()=>{leer();if(!F.turno)return marcarErr('turno','Elija el turno');if(!F.op)return marcarErr('op','Elija quién reporta');
     const items=Object.keys(F.items).filter(id=>Number(F.items[id])>0).map(id=>F.unidad==='cub'?{id,cub:Number(F.items[id])}:{id,m3:Number(F.items[id])});
     if(!items.length&&!F.obs.trim())return toast('Escriba la producción de al menos un producto');
     const tot=items.reduce((s,i)=>s+(i.cub!==undefined?i.cub*(p?p.cubC:2.4):i.m3),0);
-    encolar('trit_prod',{fecha:F.fecha,planta:F.planta,operador:F.op,items,obs:F.obs},'la producción del '+dm(F.fecha));
+    encolar('trit_prod',{fecha:F.fecha,planta:F.planta,turno:F.turno,operador:F.op,items,obs:F.obs},'la producción del '+F.turno+' del '+dm(F.fecha));
     listo('Producción guardada: '+fmt(tot)+' m³')}}
-function cargarProd(){const r=D.rep.find(x=>x.f===F.fecha&&x.pl===F.planta);F.items={};if(!r)return;F.obs=/^Tomado|^Paro anotado/.test(r.obs)?'':r.obs;if(r.op&&!/^Sin dato/.test(r.op))F.op=r.op;
+/* Turno por defecto: el que acaba de terminar (o el que está en curso) de ese día; si no, el primero sin producción */
+function turnoProdDefecto(){const ts=turnosDe(F.planta,F.fecha);if(!ts.length)return'';const u=ultimoTurnoTerminado(F.planta);
+  if(u&&u.fecha===F.fecha&&!D.rep.some(r=>r.f===F.fecha&&r.pl===F.planta&&r.t===u.t.t))return u.t.t;
+  const ta=turnoAhora(F.planta);if(ta&&ta.fecha===F.fecha&&!D.rep.some(r=>r.f===F.fecha&&r.pl===F.planta&&r.t===ta.t.t))return ta.t.t;
+  const sin=ts.find(t=>!D.rep.some(r=>r.f===F.fecha&&r.pl===F.planta&&r.t===t.t));return(sin||(u&&u.fecha===F.fecha?u.t:ts[0])).t}
+function cargarProd(){const r=D.rep.find(x=>x.f===F.fecha&&x.pl===F.planta&&x.t===F.turno);F.items={};if(!r)return;F.obs=/^Tomado|^Paro anotado/.test(r.obs)?'':r.obs;if(r.op&&!/^Sin dato/.test(r.op))F.op=r.op;
   const pr=D.prod.filter(x=>x.r===r.r);if(F.unidad==='cub'&&pr.some(x=>x.c===null))F.unidad='m3';pr.forEach(x=>F.items[x.id]=F.unidad==='cub'?x.c:x.q)}
 function convertirUnidad(u){if(u===F.unidad)return;const c=(plantaDe(F.planta)||{cubC:2.4}).cubC;
   Object.keys(F.items).forEach(k=>{const v=Number(F.items[k]);if(!isFinite(v))return;F.items[k]=u==='cub'?Math.round(v/c*10)/10:Math.round(v*c*100)/100});F.unidad=u;store.set(UNK,u)}
@@ -446,7 +460,7 @@ function renderRep(){
      ${filasT.map((r,k)=>`<tr class="clk" data-tg="${k}"><td><span class="sw3" style="background:${colPl(r.pl)}"></span>${esc(corto(r.pl))}</td><td>${esc(r.tn)} ▾</td><td>${esc(r.ops)}</td><td>${h12(r.ini)} a ${h12(r.fin)}</td><td class="num" style="text-align:right">${fmt1(r.h)}</td><td class="num" style="text-align:right"><b>${fmt(r.cub)}</b></td><td class="num" style="text-align:right">${fmt1(r.m3)}</td></tr>
       <tr class="det" data-det="${k}" hidden><td colspan="7"><div class="hrs">${r.cs.map(a=>`<span>${h12(a.i)}–${h12(a.fin)} <b>${fmt(a.cub)}</b> <i>${esc(a.op.split(' ')[0])}</i></span>`).join('')}</div></td></tr>`).join('')}
      </tbody></table></div>`:`<p class="note">${ds.some(d=>d.int)?'Día cargado del sheet: '+fmt(intT)+' m³ de integral.':'No hay cargas a tolva este día.'}</p>`}</section>
-    <section class="card s6"><h3>Producción por producto</h3><p class="cap">${reps.length?'Reportó '+esc([...new Set(reps.map(r=>r.op).filter(o=>o&&!/^Sin dato/.test(o)))].join(', ')||'el sheet de Oscar'):'m³ que se pasaron a cada pila'}</p>
+    <section class="card s6"><h3>Producción por producto</h3><p class="cap">${reps.length?reps.slice().sort((a,b)=>(a.pl+a.t).localeCompare(b.pl+b.t)).map(r=>`${PL?'':esc(corto(r.pl))+' '}${r.t==='Día'?'Sin turno':esc(r.t)}: <b>${fmt(r.m3)} m³</b>${r.op&&!/^Sin dato/.test(r.op)?' ('+esc(r.op)+')':r.o==='Sheet'?' (sheet de Oscar)':''}${r.pend?' · enviando…':''}`).join(' · '):'m³ que se pasaron a cada pila'}</p>
      ${prods.length?`<div class="tbl"><table><thead><tr><th>Producto</th>${plsV.map(x=>`<th style="text-align:right">${esc(corto(x.n))}</th>`).join('')}${plsV.length>1?'<th style="text-align:right">Total</th>':''}</tr></thead><tbody>
      ${prods.map(x=>`<tr><td>${esc(x.p.n)}</td>${x.v.map(v=>`<td class="num" style="text-align:right">${v?fmt1(v):'–'}</td>`).join('')}${plsV.length>1?`<td class="num" style="text-align:right"><b>${fmt1(x.v.reduce((a,b)=>a+b,0))}</b></td>`:''}</tr>`).join('')}
      <tr><td><b>Total</b></td>${plsV.map(x=>`<td class="num" style="text-align:right"><b>${fmt1(diaDe(D,f,x.n).m3)}</b></td>`).join('')}${plsV.length>1?`<td class="num" style="text-align:right"><b>${fmt1(tot)}</b></td>`:''}</tr></tbody></table></div>
