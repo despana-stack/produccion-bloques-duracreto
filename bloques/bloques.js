@@ -1158,6 +1158,7 @@ function revisarConsap(x,o){const w=[];const TN={A:'A',B:'B',C:'C'};
   if(!o.unidades&&o.tC.size)w.push('Hay consumo pero no hay producción reportada');
   const falta=[...o.tP].filter(t=>!o.tC.has(t)).sort();if(o.unidades&&!o.tC.size)w.push('Sin consumo reportado');else if(falta.length)w.push('Falta el consumo del Turno '+falta.join(' y '));
   if(o.med&&!o.cie)w.push('Turno C: falta la foto de cierre (solo hay corte de medianoche)');
+  if(o.cie&&!o.med)w.push('Turno C: falta el consumo de antes de medianoche (solo hay la foto de cierre)');
   const fi=SEED&&SEED.mp&&vig(SEED.mp.ficha||[],x.fecha,r=>r.producto===x.producto);
   if(fi&&x.unidades&&o.tC.size&&!falta.length){const d=(real,teo)=>teo>0?(real-teo)/teo:null,fm=v=>(v>0?'+':'')+Math.round(v*100)+' %';
     [['Cemento',x.cemento,x.unidades*(fi.cemento||0)],['Arenas',x.arenaSE+x.arenaSJ,x.unidades*((fi.arenaSE||0)+(fi.arenaSJ||0))],['Aditivo',x.aditivo,x.unidades*(fi.aditivo||0)]].forEach(([n,re,te])=>{const v=d(re,te);if(v!=null&&Math.abs(v)>DESV_SAP)w.push(n+' '+fm(v)+' vs ficha')})}
