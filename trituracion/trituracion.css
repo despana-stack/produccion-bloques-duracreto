@@ -630,3 +630,29 @@ button.lnk{border:0;background:none;padding:0;cursor:pointer;font:inherit;color:
 .hbox{padding-left:12px;gap:4px}
 .hbox input{min-width:58px;font-size:17px;letter-spacing:-.01em}
 .apsel button{padding:8px 6px;font-size:12px}
+/* 4-dic: tarjetas por turno como en Bloques, capacidad por día */
+.sechd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:6px 2px -4px}
+.sechd h3{font-size:16px}
+.tcard{display:flex;flex-direction:column;gap:10px}
+.tcard .th{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.tcard .th b{font-size:16px}
+.tcard .op{display:flex;flex-direction:column;gap:2px;font-size:14px}
+.tcard .big{font-size:30px;font-weight:800;line-height:1}
+.tcard .bar{height:10px;border-radius:6px;background:var(--surface2);overflow:hidden}
+.tcard .bar i{display:block;height:100%;border-radius:6px}
+.tcard .kv{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:12px;color:var(--muted)}
+.tcard .kv b{display:block;color:var(--fg);font-size:15px}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;background:var(--surface2);padding:4px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.chip .dot{width:9px;height:9px;border-radius:50%}
+tr.cero td{color:var(--muted)}
+tr.tot td{border-top:2px solid var(--line)}
+td small{font-size:10.5px}
+.hbars>div.cero{opacity:.55}
+.incg{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+.scols .cbox{position:relative;width:100%;max-width:26px;display:flex;align-items:flex-end}
+.scols .cbox .stk{max-width:none}
+.scols .capm{position:absolute;left:-3px;right:-3px;height:0;border-top:2px solid var(--fg);z-index:2}
+.plsel{flex-wrap:wrap}
+@media (max-width:700px){.card.s4{grid-column:span 12}}
+.scols .capm{left:0;right:0}
+.tcard .pill{white-space:normal;line-height:1.3}
