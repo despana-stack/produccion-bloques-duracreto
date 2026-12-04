@@ -490,3 +490,5 @@ th small{text-transform:none;font-weight:500;letter-spacing:0}
 .apsel button[aria-pressed="true"]{background:#12130F;color:#F9D600}
 :root[data-theme="dark"] .apsel button[aria-pressed="true"]{background:#F9D600;color:#12130F}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .apsel button[aria-pressed="true"]{background:#F9D600;color:#12130F}}
+.dnav #mpx{font-size:13.5px;font-weight:700;padding:0 14px;display:inline-flex;align-items:center;gap:6px}
+.dnav #mpx:disabled{opacity:.6;cursor:wait}

@@ -1331,7 +1331,7 @@ function renderMPcmp(){const box=$('#mpb');const ms=mpMeses();if(!mpMes||!ms.inc
   const avisos=[];dias.filter(x=>x.sinCons).forEach(x=>avisos.push(`${dmy(x.d)}: hay producción pero no hay consumo reportado (no entra en el comparativo).`));
   ok.filter(x=>x.falta.length).forEach(x=>avisos.push(`${dmy(x.d)}: falta el consumo del turno ${x.falta.join(' y ')}; se compara solo lo de los turnos que reportaron.`));
   ok.filter(x=>x.sinFicha.length).forEach(x=>avisos.push(`${dmy(x.d)}: ${x.sinFicha.map(p=>PR[p]?.nombre||p).join(', ')} sin ficha cargada (no entra).`));
-  box.innerHTML=`<div class="dnav"><h2 style="font-size:20px;margin-right:auto">Consumo real vs ficha</h2><select id="mpm" aria-label="Mes">${ms.map(x=>`<option value="${x}" ${x===mpMes?'selected':''}>${MESES[+x.slice(5)-1]} ${x.slice(0,4)}</option>`).join('')}</select></div>
+  box.innerHTML=`<div class="dnav"><h2 style="font-size:20px;margin-right:auto">Consumo real vs ficha</h2><button class="btn small ghost" id="mpx" title="Resumen, detalle diario, desviaciones por material, entradas y kardex del mes">Descargar reporte Excel</button><select id="mpm" aria-label="Mes">${ms.map(x=>`<option value="${x}" ${x===mpMes?'selected':''}>${MESES[+x.slice(5)-1]} ${x.slice(0,4)}</option>`).join('')}</select></div>
    ${ok.length?`<div class="mpk">
      <section class="card"><span class="lbl">Costo real de materia prima</span><b class="num">${lps(T.cR)}</b><span class="note">${fmt(T.u)} unidades · ${ok.length} ${ok.length===1?'día':'días'}</span></section>
      <section class="card"><span class="lbl">Costo según ficha</span><b class="num">${lps(T.cF)}</b><span class="note">Lo que debió costar con la ficha vigente</span></section>
@@ -1355,6 +1355,7 @@ function renderMPcmp(){const box=$('#mpb');const ms=mpMeses();if(!mpMes||!ms.inc
    ${avisos.length?`<section class="card" style="margin-top:16px"><h3>Avisos</h3><ul class="mpav">${avisos.map(a=>`<li>${esc(a)}</li>`).join('')}</ul></section>`:''}
    <p class="note" style="margin-top:14px">Costo de materia prima y flete. Cemento en kg; arenas y grava en m³; aditivo en galones. La ficha, los factores y los costos se actualizan en «Ficha, factores y costos».</p>`;
   $('#mpm').onchange=e=>{mpMes=e.target.value;mpOpen=null;renderMPcmp()};
+  $('#mpx').onclick=exportReporteMP;
   box.querySelectorAll('[data-dd]').forEach(r=>r.onclick=()=>{mpOpen=mpOpen===r.dataset.dd?null:r.dataset.dd;renderMPcmp()});
   if(ok.length&&window.Chart&&$('#chMP')){const L=ok;charts.mp=new Chart($('#chMP'),{type:'bar',data:{labels:L.map(x=>dm(x.d)),datasets:[{label:'Variación (L)',data:L.map(x=>mpChU?Math.round((x.cR-x.cF)/x.u*1000)/1000:Math.round((x.cR-x.cF)*100)/100),backgroundColor:L.map(x=>cssv(x.cR-x.cF>0?'--bad':'--ok')),borderRadius:3}]},
     options:{maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>mpChU?lpu(c.raw)+' por unidad':lps(c.raw)}}},scales:{x:{grid:{display:false},ticks:{color:cssv('--muted')}},y:{grid:{color:cssv('--line')},ticks:{color:cssv('--muted'),callback:v=>'L '+v.toLocaleString('es-HN')}}}}})}
@@ -1387,6 +1388,193 @@ function renderMPpar(){const box=$('#mpb'),mp=SEED.mp,hoy=todayISO();const ed=mp
   document.querySelectorAll('[data-fe]').forEach(b=>b.onclick=()=>{mpOpen=mpOpen==='f'+b.dataset.fe?null:'f'+b.dataset.fe;renderMPpar()});
   if($('#esave'))$('#esave').onclick=()=>guardar({tipo:'ficha',producto:$('#esave').dataset.p,desde:val('ed'),fuente:val('ef'),...Object.fromEntries(MPM.map(([k])=>[k,val('e_'+k)]))},$('#esave'));
 }
+
+/* ===================== Reporte ejecutivo de Consumo vs ficha (Excel) =====================
+   4-dic-2026. Se descarga desde «Consumo vs ficha». Hojas: Resumen · Detalle diario · Desviaciones · Entradas · Kardex · Ficha y costos.
+   El Kardex usa fórmulas: lo que Almacén escriba en las filas amarillas de «Entradas» (y el inventario inicial / conteo físico) se suma solo. */
+const MP_NOM={cemento:'Cemento',arenaSJ:'Arena San Jorge',arenaSE:'Arena Santa Elena',grava:'Grava 3/8"',aditivo:'Aditivo'};
+const MP_UX={kg:'kg','m³':'m³',gal:'gal',galones:'gal',litros:'L'};
+function cargarExcelJS(){if(window.ExcelJS)return Promise.resolve();return new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';s.onload=()=>ok();s.onerror=()=>no(new Error('excel'));document.head.appendChild(s)})}
+async function guardarArchivo(name,buf){let dl=null;try{dl=window.claude?.use?await window.claude.use('downloads'):null}catch(e){}
+  const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  if(dl){try{await dl.save({filename:name,data:blob});toast('Excel descargado.')}catch(e){if(e?.code!=='declined')toast('No se pudo descargar el archivo en esta vista.')}return}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('Excel descargado.')}catch(e){toast('La descarga no está disponible en esta vista.')}}
+/* Datos del mes: una fila por día y producto */
+function mpReporteDatos(ym){const mp=SEED.mp,fin=diasMes(ym).slice(-1)[0];
+  const dias=diasMes(ym).filter(d=>d<=todayISO()).map(mpDia).filter(Boolean);
+  const ok=dias.filter(x=>!x.sinCons&&Object.keys(x.prods).length);const filas=[];
+  ok.forEach(x=>Object.entries(x.prods).forEach(([p,o])=>{const f=vig(mp.ficha,x.d,r=>r.producto===p),cf=!!(f&&f.cemento!=null),cos=x.cos;
+    const real={},ficha={};MPM.forEach(([k])=>{real[k]=o.real[k]||0;ficha[k]=cf?o.u*(+f[k]||0):null});
+    const cR=cf&&cos?MPM.reduce((s,[k])=>s+real[k]*(+cos[k]||0),0):null,cF=cf&&cos?MPM.reduce((s,[k])=>s+ficha[k]*(+cos[k]||0),0):null;
+    const nota=[];if(x.falta.length)nota.push('Falta el consumo del turno '+x.falta.join(' y '));if(!cf)nota.push('Sin ficha: no entra en el comparativo (sí en el Kardex)');
+    filas.push({d:x.d,p,nom:PR[p]?.nombre||p,u:o.u,fuente:x.fuente,real,ficha,cf,cos,cR,cF,nota:nota.join(' · ')})}));
+  const avisos=[];dias.filter(x=>x.sinCons).forEach(x=>avisos.push(`${dmy(x.d)}: hay producción (${fmt(x.u)} u) pero no hay consumo reportado. No entra en el comparativo ni en el Kardex.`));
+  ok.filter(x=>x.falta.length).forEach(x=>avisos.push(`${dmy(x.d)}: falta el consumo del turno ${x.falta.join(' y ')}; se compara solo lo de los turnos que reportaron.`));
+  filas.filter(r=>!r.cf).forEach(r=>avisos.push(`${dmy(r.d)}: ${r.nom} sin ficha cargada (no entra en el comparativo).`));
+  const ent=(DB.entradasmp||[]).filter(r=>r.fecha&&r.fecha.slice(0,7)===ym).sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora));
+  return {ym,fin,filas,avisos,ent}}
+async function exportReporteMP(){const btn=$('#mpx');if(btn){btn.disabled=true;btn.textContent='Preparando…'}
+  try{await cargarExcelJS()}catch(e){toast('No se pudo cargar el generador de Excel. Revise la conexión.');if(btn){btn.disabled=false;btn.textContent='Descargar reporte Excel'}return}
+  try{const R=mpReporteDatos(mpMes),buf=await armarReporteMP(R);await guardarArchivo(`Consumo_vs_Ficha_Bloques_${R.ym}.xlsx`,buf)}
+  catch(e){console.error(e);toast('No se pudo generar el reporte.')}
+  if(btn){btn.disabled=false;btn.textContent='Descargar reporte Excel'}}
+async function armarReporteMP(R){const mp=SEED.mp,X=ExcelJS,wb=new X.Workbook();wb.creator='Duracreto 360';wb.created=new Date();wb.calcProperties.fullCalcOnLoad=true;
+  const mesTxt=MESES[+R.ym.slice(5)-1]+' '+R.ym.slice(0,4),dias=diasMes(R.ym);
+  const NEG='FF12130F',AMA='FFF9D600',NAR='FFF49A29',GRI='FFF2F2EE',GR2='FFE4E4DE',INP='FFFFF4B8',BLA='FFFFFFFF';
+  const FN='Poppins',font=(o={})=>({name:FN,size:o.size||10,bold:!!o.b,italic:!!o.i,color:{argb:o.c||NEG}});
+  const fill=a=>({type:'pattern',pattern:'solid',fgColor:{argb:a}}),thin={style:'thin',color:{argb:'FFD6D6CF'}},box={top:thin,left:thin,bottom:thin,right:thin};
+  const NF={kg:'#,##0;-#,##0;"–"','m³':'#,##0.00;-#,##0.00;"–"',gal:'#,##0.00;-#,##0.00;"–"',u:'#,##0',L:'"L" #,##0.00;-"L" #,##0.00;"–"',Lu:'"L" #,##0.000;-"L" #,##0.000;"–"',pct:'+0.0%;-0.0%;0.0%',vq:'+#,##0.00;-#,##0.00;"–"',vkg:'+#,##0;-#,##0;"–"',d:'dd/mm/yyyy'};
+  const nfQ=u=>NF[u]||NF.gal,nfV=u=>u==='kg'?NF.vkg:NF.vq;
+  const fecha=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(Date.UTC(y,m-1,d,12))};
+  const col=n=>{let s='';while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
+  const titulo=(ws,t,sub,ncol)=>{ws.mergeCells(1,1,1,ncol);const a=ws.getCell(1,1);a.value=t;a.font=font({size:15,b:true,c:AMA});a.fill=fill(NEG);a.alignment={vertical:'middle',indent:1};ws.getRow(1).height=30;
+    ws.mergeCells(2,1,2,ncol);const b=ws.getCell(2,1);b.value=sub;b.font=font({size:9.5,c:'FF55554D'});b.alignment={indent:1,wrapText:true};ws.getRow(2).height=Math.max(18,Math.ceil(sub.length/(ncol*11))*15)};
+  const head=(c,v,o={})=>{c.value=v;c.font=font({b:true,c:o.c||(o.bg===AMA?NEG:BLA),size:o.size||9.5});c.fill=fill(o.bg||NEG);c.alignment={horizontal:o.h||'center',vertical:'middle',wrapText:true};c.border=box};
+  const put=(c,v,nf,o={})=>{c.value=v;if(nf)c.numFmt=nf;c.font=font(o);c.border=box;if(o.bg)c.fill=fill(o.bg);c.alignment={vertical:'middle',horizontal:o.h,wrapText:!!o.wrap}};
+  const cfRojoVerde=(ws,ref,umbral=0.05)=>ws.addConditionalFormatting({ref,rules:[
+    {type:'cellIs',operator:'greaterThan',formulae:[String(umbral*3)],priority:1,style:{fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFF4B4B4'}},font:{color:{argb:'FF8A1111'},bold:true}}},
+    {type:'cellIs',operator:'greaterThan',formulae:[String(umbral)],priority:2,style:{fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFFBE0E0'}},font:{color:{argb:'FF9B1C1C'}}}},
+    {type:'cellIs',operator:'lessThan',formulae:[String(-umbral)],priority:3,style:{fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFDDF3E4'}},font:{color:{argb:'FF1E6B3A'}}}}]});
+  const F=R.filas,FC=F.filter(r=>r.cf&&r.cos);
+  const ws=wb.addWorksheet('Resumen',{views:[{showGridLines:false}],properties:{tabColor:{argb:AMA}},pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
+  /* ---------- Detalle diario ---------- */
+  const wd=wb.addWorksheet('Detalle diario',{views:[{state:'frozen',xSplit:2,ySplit:5,showGridLines:false}],properties:{tabColor:{argb:NEG}}});
+  const NC=22;titulo(wd,`Detalle diario de consumo · ${mesTxt}`,'Una fila por día y producto, igual que el «Detalle por día» de la app. Real: lo que se consumió (Bodega = hoja de materia prima; App = reporte de los líderes convertido con el peso volumétrico vigente). Ficha: unidades × consumo teórico por unidad. Costos con la tarifa de materia prima y flete vigente ese día.',NC);
+  [[1,4,'Producción'],[5,9,'Consumo real'],[10,14,'Consumo según ficha'],[15,21,'Costo de materia prima'],[22,22,'']].forEach(([a,b,t],i)=>{if(b>a)wd.mergeCells(4,a,4,b);head(wd.getCell(4,a),t,{bg:i===1?AMA:i===2?GR2:NEG,c:i===1||i===2?NEG:undefined})});
+  const hd=['Fecha','Producto','Unidades','Fuente',...MPM.map(([,n,u])=>`${n} (${u})`),...MPM.map(([,n,u])=>`${n} (${u})`),'Costo real','Costo ficha','Variación','%','Real por unidad','Ficha por unidad','Variación por unidad','Nota'];
+  hd.forEach((t,i)=>head(wd.getCell(5,i+1),t,{bg:i>=4&&i<9?AMA:i>=9&&i<14?GR2:NEG,c:i>=4&&i<14?NEG:undefined}));wd.getRow(5).height=42;wd.getRow(4).height=20;
+  const r0=6;F.forEach((r,i)=>{const n=r0+i,row=wd.getRow(n),z=i%2?GRI:BLA;
+    put(row.getCell(1),fecha(r.d),NF.d,{bg:z,h:'center'});put(row.getCell(2),r.nom,null,{bg:z,b:true});put(row.getCell(3),r.u,NF.u,{bg:z});put(row.getCell(4),r.fuente,null,{bg:z,h:'center'});
+    MPM.forEach(([k,,u],j)=>{put(row.getCell(5+j),+(r.real[k]).toFixed(u==='kg'?0:3),nfQ(u),{bg:z});put(row.getCell(10+j),r.ficha[k]==null?null:+(r.ficha[k]).toFixed(u==='kg'?0:3),nfQ(u),{bg:z})});
+    put(row.getCell(15),r.cR==null?null:+r.cR.toFixed(2),NF.L,{bg:z});put(row.getCell(16),r.cF==null?null:+r.cF.toFixed(2),NF.L,{bg:z});
+    const ok=r.cR!=null;put(row.getCell(17),ok?{formula:`O${n}-P${n}`,result:+(r.cR-r.cF).toFixed(2)}:null,NF.L,{bg:z,b:true});
+    put(row.getCell(18),ok?{formula:`IF(P${n}=0,"",Q${n}/P${n})`,result:r.cF?(r.cR-r.cF)/r.cF:''}:null,NF.pct,{bg:z});
+    put(row.getCell(19),ok?{formula:`IF(C${n}=0,"",O${n}/C${n})`,result:r.u?r.cR/r.u:''}:null,NF.Lu,{bg:z});put(row.getCell(20),ok?{formula:`IF(C${n}=0,"",P${n}/C${n})`,result:r.u?r.cF/r.u:''}:null,NF.Lu,{bg:z});
+    put(row.getCell(21),ok?{formula:`IF(C${n}=0,"",Q${n}/C${n})`,result:r.u?(r.cR-r.cF)/r.u:''}:null,NF.Lu,{bg:z,b:true});put(row.getCell(22),r.nota||'',null,{bg:z,size:9,wrap:true})});
+  const rL=Math.max(r0,r0+F.length-1),rT=r0+F.length+(F.length?0:1),DR=`$${r0}:$`;
+  { const row=wd.getRow(rT);put(row.getCell(1),'Total del mes',null,{b:true,c:AMA,bg:NEG});wd.mergeCells(rT,1,rT,2);
+    const sum=(c,nf)=>put(row.getCell(c),{formula:`SUM(${col(c)}${r0}:${col(c)}${rL})`},nf,{b:true,bg:AMA});
+    sum(3,NF.u);put(row.getCell(4),'',null,{bg:AMA});MPM.forEach(([,,u],j)=>{sum(5+j,nfQ(u));sum(10+j,nfQ(u))});sum(15,NF.L);sum(16,NF.L);sum(17,NF.L);
+    put(row.getCell(18),{formula:`IF(P${rT}=0,"",Q${rT}/P${rT})`},NF.pct,{b:true,bg:AMA});['O','P','Q'].forEach((L,j)=>put(row.getCell(19+j),{formula:`IF(SUMIFS(C${r0}:C${rL},P${r0}:P${rL},"<>")=0,"",${L}${rT}/SUMIFS(C${r0}:C${rL},P${r0}:P${rL},"<>"))`},NF.Lu,{b:true,bg:AMA}));put(row.getCell(22),'Costos y % solo con productos que tienen ficha',null,{bg:AMA,size:8.5,i:true,wrap:true})}
+  cfRojoVerde(wd,`R${r0}:R${rT}`);
+  for(let c=1;c<=NC;c++)wd.getColumn(c).width=c===1?11.5:c===2?26:c===4?9:c===22?40:c>=15&&c<=21?14:12.5;
+  if(F.length)wd.autoFilter={from:{row:5,column:1},to:{row:rL,column:NC}};
+  /* ---------- Desviaciones ---------- */
+  const wv=wb.addWorksheet('Desviaciones',{views:[{showGridLines:false}],properties:{tabColor:{argb:NAR}}});
+  const NV=3+MPM.length*2+2;titulo(wv,`Desviaciones por material · ${mesTxt}`,'Real − ficha, por material. Rojo: se consumió más de lo que indica la ficha (rojo fuerte: más de 15 %). Verde: menos de lo indicado (más de 5 % por debajo). Impacto en lempiras = variación × costo unitario vigente.',NV);
+  /* bloque 1: por producto en el mes */
+  let y=4;wv.mergeCells(y,1,y,NV);head(wv.getCell(y,1),'Resumen del mes por producto',{bg:AMA,h:'left'});y++;
+  const hv=(yy,primero)=>{head(wv.getCell(yy,1),primero);wv.mergeCells(yy,1,yy+1,1);head(wv.getCell(yy,2),'Producto');wv.mergeCells(yy,2,yy+1,2);head(wv.getCell(yy,3),'Unidades');wv.mergeCells(yy,3,yy+1,3);
+    MPM.forEach(([,n,u],j)=>{const c=4+j*2;wv.mergeCells(yy,c,yy,c+1);head(wv.getCell(yy,c),`${n} (${u})`,{bg:j%2?GR2:AMA,c:NEG});head(wv.getCell(yy+1,c),'Variación',{bg:j%2?GR2:AMA,c:NEG});head(wv.getCell(yy+1,c+1),'%',{bg:j%2?GR2:AMA,c:NEG})});
+    head(wv.getCell(yy,NV-1),'Impacto total');wv.mergeCells(yy,NV-1,yy+1,NV-1);head(wv.getCell(yy,NV),'Material con más impacto');wv.mergeCells(yy,NV,yy+1,NV);wv.getRow(yy).height=20;wv.getRow(yy+1).height=18};
+  const fila=(yy,a,b,r,z,neg)=>{const row=wv.getRow(yy);put(row.getCell(1),a,a instanceof Date?NF.d:null,{bg:z,h:'center',b:neg});put(row.getCell(2),b,null,{bg:z,b:true});put(row.getCell(3),r.u,NF.u,{bg:z,b:neg});
+    let mx=null;MPM.forEach(([k,n,u],j)=>{const c=4+j*2,v=r.real[k]-r.ficha[k],p=r.ficha[k]?v/r.ficha[k]:null,i=v*(+r.cosk?.[k]||0);if(mx==null||Math.abs(i)>Math.abs(mx[1]))mx=[n,i];
+      put(row.getCell(c),+v.toFixed(u==='kg'?0:2),nfV(u),{bg:z,b:neg});put(row.getCell(c+1),p,NF.pct,{bg:z,b:true})});
+    put(row.getCell(NV-1),+r.imp.toFixed(2),NF.L,{bg:z,b:true});put(row.getCell(NV),mx&&Math.abs(mx[1])>=0.5?`${mx[0]} (${mx[1]>0?'+':'−'}L ${Math.abs(mx[1]).toLocaleString('es-HN',{maximumFractionDigits:0})})`:'—',null,{bg:z,size:9})};
+  hv(y,'Periodo');y+=2;const yP0=y;const mesCorto=MESES[+R.ym.slice(5)-1].slice(0,3)+' '+R.ym.slice(0,4);
+  const gp={};FC.forEach(r=>{const a=gp[r.p]=gp[r.p]||{nom:r.nom,u:0,real:{},ficha:{},imp:0,impk:{}};a.u+=r.u;a.imp+=r.cR-r.cF;MPM.forEach(([k])=>{a.real[k]=(a.real[k]||0)+r.real[k];a.ficha[k]=(a.ficha[k]||0)+r.ficha[k];a.impk[k]=(a.impk[k]||0)+(r.real[k]-r.ficha[k])*(+r.cos[k]||0)})});
+  const conCos=a=>({...a,cosk:Object.fromEntries(MPM.map(([k])=>{const v=a.real[k]-a.ficha[k];return [k,v?a.impk[k]/v:0]}))});
+  Object.values(gp).sort((a,b)=>b.u-a.u).forEach((a,i)=>{fila(y,mesCorto,a.nom,conCos(a),i%2?GRI:BLA);y++});
+  const TT={u:0,real:{},ficha:{},imp:0,impk:{}};Object.values(gp).forEach(a=>{TT.u+=a.u;TT.imp+=a.imp;MPM.forEach(([k])=>{TT.real[k]=(TT.real[k]||0)+a.real[k];TT.ficha[k]=(TT.ficha[k]||0)+a.ficha[k];TT.impk[k]=(TT.impk[k]||0)+a.impk[k]})});
+  if(FC.length){fila(y,mesCorto,'Todos los productos',conCos(TT),AMA,true);y++}else{wv.mergeCells(y,1,y,NV);put(wv.getCell(y,1),'No hay días con consumo, producción y ficha en este mes.',null,{i:true});y++}
+  cfRojoVerde(wv,MPM.map((_,j)=>`${col(5+j*2)}${yP0}:${col(5+j*2)}${y-1}`).join(' '));
+  /* bloque 2: por producción (día y producto) */
+  y+=2;wv.mergeCells(y,1,y,NV);head(wv.getCell(y,1),'Cada producción (día y producto)',{bg:AMA,h:'left'});y++;hv(y,'Fecha');y+=2;const yD0=y;
+  FC.forEach((r,i)=>{fila(y,fecha(r.d),r.nom,{...r,cosk:r.cos,imp:r.cR-r.cF},i%2?GRI:BLA);y++});
+  if(FC.length)cfRojoVerde(wv,MPM.map((_,j)=>`${col(5+j*2)}${yD0}:${col(5+j*2)}${y-1}`).join(' '));
+  for(let c=1;c<=NV;c++)wv.getColumn(c).width=c===1?11.5:c===2?26:c===3?10:c===NV-1?14:c===NV?32:11;
+  /* ---------- Entradas ---------- */
+  const we=wb.addWorksheet('Entradas',{views:[{state:'frozen',ySplit:4,showGridLines:false}],properties:{tabColor:{argb:'FF2E7D4F'}}});
+  titulo(we,`Entradas de materia prima · ${mesTxt}`,'Filas blancas: ingresos registrados en la app por Almacén. Filas amarillas: espacio temporal para que el responsable de almacén anote los ingresos que todavía no se registran en la app (fecha, material de la lista y cantidad en la unidad indicada). Todo lo que se escriba aquí se suma automáticamente al Kardex.',9);
+  ['Fecha','Material','Cantidad','Unidad','Guía de remisión','Proveedor u origen','Registrado por','Fuente','Nota'].forEach((t,i)=>head(we.getCell(4,i+1),t));we.getRow(4).height=22;
+  const MATS=MPM.map(([k])=>MP_NOM[k]),e0=5,EMAN=40;let ey=e0;
+  R.ent.forEach(r=>{const row=we.getRow(ey),u=MP_UX[r.ubase]||r.ubase;put(row.getCell(1),fecha(r.fecha),NF.d,{h:'center'});put(row.getCell(2),r.material,null,{b:true});put(row.getCell(3),+r.base,nfQ(u==='gal'?'gal':u));put(row.getCell(4),u,null,{h:'center'});
+    put(row.getCell(5),r.guia||'');put(row.getCell(6),r.origen||'');put(row.getCell(7),r.usuario||'');put(row.getCell(8),'App',null,{h:'center'});put(row.getCell(9),[r.hora?'Hora '+r.hora:'',r.nota].filter(Boolean).join(' · '),null,{size:9});ey++});
+  const eMan=ey;for(let i=0;i<EMAN;i++,ey++){const row=we.getRow(ey);[1,2,3,5,6,7,9].forEach(c=>put(row.getCell(c),null,c===1?NF.d:c===3?'#,##0.00':null,{bg:INP,h:c===1?'center':undefined}));
+    put(row.getCell(4),{formula:`IF(B${ey}="","",IF(B${ey}="Cemento","kg",IF(B${ey}="Aditivo","gal","m³")))`},null,{bg:INP,h:'center'});put(row.getCell(8),{formula:`IF(B${ey}="","","Manual")`},null,{bg:INP,h:'center'});
+    row.getCell(2).dataValidation={type:'list',allowBlank:true,showErrorMessage:true,errorTitle:'Material',error:'Elija un material de la lista.',formulae:['$K$5:$K$9']};
+    row.getCell(1).dataValidation={type:'date',operator:'greaterThan',allowBlank:true,showErrorMessage:true,error:'Escriba una fecha válida (dd/mm/aaaa).',formulae:[new Date(Date.UTC(2020,0,1))]};
+    row.getCell(3).dataValidation={type:'decimal',operator:'greaterThan',allowBlank:true,showErrorMessage:true,error:'La cantidad debe ser un número mayor que cero.',formulae:[0]}}
+  const eL=ey-1;if(eMan>e0){we.getCell(eMan,9).note='Desde aquí: filas para ingresos manuales de Almacén.'}
+  MATS.forEach((m,i)=>{const c=we.getCell(5+i,11);c.value=m;c.font=font({size:8,c:'FF999990'})});we.getColumn(11).hidden=true;
+  [12,20,13,8,22,26,16,9,34,2,18].forEach((w,i)=>we.getColumn(i+1).width=w);
+  const ER=c=>`Entradas!$${c}$${e0}:$${c}$${eL}`;
+  /* ---------- Kardex ---------- */
+  const wk=wb.addWorksheet('Kardex',{views:[{state:'frozen',xSplit:1,ySplit:5,showGridLines:false}],properties:{tabColor:{argb:AMA}}});
+  const NK=1+MPM.length*3;titulo(wk,`Kardex de materia prima · ${mesTxt}`,'Saldo = saldo anterior + entradas − consumo. Escriba en las celdas amarillas el inventario inicial (conteo físico al primer día del mes) y, al cierre, el conteo físico para ver la diferencia. Entradas: hoja «Entradas»; consumo: hoja «Detalle diario» (todos los productos). Unidades: cemento en kg; arenas y grava en m³; aditivo en galones.',NK);
+  head(wk.getCell(4,1),'Fecha');wk.mergeCells(4,1,5,1);
+  MPM.forEach(([k,n,u],j)=>{const c=2+j*3;wk.mergeCells(4,c,4,c+2);head(wk.getCell(4,c),MP_NOM[k],{bg:j%2?GR2:AMA,c:NEG});['Entradas','Consumo','Saldo'].forEach((t,q)=>head(wk.getCell(5,c+q),`${t} (${u})`,{bg:j%2?GR2:AMA,c:NEG}))});wk.getRow(5).height=30;
+  const k0=6;{const row=wk.getRow(k0);put(row.getCell(1),'Inventario inicial',null,{b:true,size:9,wrap:true});MPM.forEach(([,, u],j)=>{const c=2+j*3;put(row.getCell(c),'',null,{bg:GRI});put(row.getCell(c+1),'',null,{bg:GRI});put(row.getCell(c+2),null,nfQ(u),{bg:INP,b:true})});row.height=28}
+  const cDet={};MPM.forEach(([k],j)=>cDet[k]=col(5+j));
+  const sumE=(d,k)=>R.ent.filter(r=>r.fecha===d&&r.material===MP_NOM[k]).reduce((s,r)=>s+(+r.base||0),0),sumC=(d,k)=>F.filter(r=>r.d===d).reduce((s,r)=>s+r.real[k],0);
+  const sal={};MPM.forEach(([k])=>sal[k]=0);
+  dias.forEach((d,i)=>{const n=k0+1+i,row=wk.getRow(n),z=i%2?GRI:BLA,fut=d>todayISO();put(row.getCell(1),fecha(d),NF.d,{bg:z,h:'center',c:fut?'FFA0A098':NEG});
+    MPM.forEach(([k,,u],j)=>{const c=2+j*3,L=col(c),e=sumE(d,k),q=sumC(d,k);sal[k]+=e-q;
+      put(row.getCell(c),{formula:`SUMIFS(${ER('C')},${ER('A')},$A${n},${ER('B')},${L}$4)`,result:e},nfQ(u),{bg:z});
+      put(row.getCell(c+1),{formula:`SUMIFS('Detalle diario'!$${cDet[k]}$${r0}:$${cDet[k]}$${rL},'Detalle diario'!$A$${r0}:$A$${rL},$A${n})`,result:+q.toFixed(3)},nfQ(u),{bg:z});
+      put(row.getCell(c+2),{formula:`${col(c+2)}${n-1}+${L}${n}-${col(c+1)}${n}`,result:+sal[k].toFixed(3)},nfQ(u),{bg:z,b:true})})});
+  const kL=k0+dias.length,kT=kL+1;
+  const filaK=(n,t,fn,o={})=>{const row=wk.getRow(n);put(row.getCell(1),t,null,{b:true,size:9,wrap:true,bg:o.bg||BLA});MPM.forEach(([,,u],j)=>{const c=2+j*3;fn(row,c,u)});row.height=o.h||22};
+  filaK(kT,'Total del mes',(row,c,u)=>{put(row.getCell(c),{formula:`SUM(${col(c)}${k0+1}:${col(c)}${kL})`},nfQ(u),{b:true,bg:AMA});put(row.getCell(c+1),{formula:`SUM(${col(c+1)}${k0+1}:${col(c+1)}${kL})`},nfQ(u),{b:true,bg:AMA});put(row.getCell(c+2),{formula:`${col(c+2)}${kL}`},nfQ(u),{b:true,bg:AMA})},{bg:AMA});
+  filaK(kT+1,'Conteo físico al cierre',(row,c,u)=>{put(row.getCell(c),'',null,{bg:GRI});put(row.getCell(c+1),'',null,{bg:GRI});put(row.getCell(c+2),null,nfQ(u),{bg:INP,b:true})},{h:28});
+  filaK(kT+2,'Diferencia (físico − kardex)',(row,c,u)=>{put(row.getCell(c),'',null,{bg:GRI});put(row.getCell(c+1),'',null,{bg:GRI});put(row.getCell(c+2),{formula:`IF(${col(c+2)}${kT+1}="","",${col(c+2)}${kT+1}-${col(c+2)}${kT})`},nfV(u),{b:true})},{h:28});
+  filaK(kT+3,'Consumo promedio por día con producción',(row,c,u)=>{wk.mergeCells(kT+3,c,kT+3,c+1);put(row.getCell(c),{formula:`IF(COUNTIF(${col(c+1)}${k0+1}:${col(c+1)}${kL},">0")=0,"",${col(c+1)}${kT}/COUNTIF(${col(c+1)}${k0+1}:${col(c+1)}${kL},">0"))`},nfQ(u),{h:'right'});put(row.getCell(c+2),'',null,{})},{h:30});
+  filaK(kT+4,'Días de inventario (mínimo 5)',(row,c,u)=>{wk.mergeCells(kT+4,c,kT+4,c+1);put(row.getCell(c),'',null,{});put(row.getCell(c+2),{formula:`IF(OR(${col(c+2)}${k0}="",${col(c)}${kT+3}="",${col(c)}${kT+3}=0),"",MAX(0,${col(c+2)}${kT})/${col(c)}${kT+3})`},'0.0 "días"',{b:true,h:'right'})},{h:28});
+  wk.addConditionalFormatting({ref:MPM.map((_,j)=>`${col(4+j*3)}${kT+4}`).join(' '),rules:[{type:'cellIs',operator:'lessThan',formulae:['5'],priority:1,style:{fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFF4B4B4'}},font:{color:{argb:'FF8A1111'},bold:true}}},{type:'cellIs',operator:'greaterThanOrEqual',formulae:['5'],priority:2,style:{fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFDDF3E4'}},font:{color:{argb:'FF1E6B3A'},bold:true}}}]});
+  wk.addConditionalFormatting({ref:MPM.map((_,j)=>`${col(4+j*3)}${k0+1}:${col(4+j*3)}${kT}`).join(' '),rules:[{type:'cellIs',operator:'lessThan',formulae:['0'],priority:3,style:{font:{color:{argb:'FFC62828'},bold:true}}}]});
+  wk.getColumn(1).width=25;for(let c=2;c<=NK;c++)wk.getColumn(c).width=12.5;
+  /* ---------- Ficha y costos ---------- */
+  const wf=wb.addWorksheet('Ficha y costos',{views:[{showGridLines:false}],properties:{tabColor:{argb:'FF8C8C84'}}});
+  titulo(wf,`Ficha, factores y costos usados · ${mesTxt}`,'Valores vigentes durante el mes (cada cambio aplica desde su fecha «vigente desde»). Se editan en la app: Consumo vs ficha › Ficha, factores y costos.',8);
+  const ini=R.ym+'-01',enMes=(L,g)=>{const o={};L.filter(r=>r.desde<=R.fin).forEach(r=>{const key=g?g(r):'_';(o[key]=o[key]||[]).push(r)});return Object.values(o).flatMap(a=>{a.sort((x,y)=>x.desde.localeCompare(y.desde));return a.filter((r,i)=>!a[i+1]||a[i+1].desde>ini)})};
+  let fy=4;wf.mergeCells(fy,1,fy,8);head(wf.getCell(fy,1),'Ficha de consumo por unidad',{bg:AMA,h:'left'});fy++;
+  ['Producto',...MPM.map(([,n,u])=>`${n} (${u}/u)`),'Vigente desde','Fuente'].forEach((t,i)=>head(wf.getCell(fy,i+1),t));fy++;
+  enMes(mp.ficha||[],r=>r.producto).sort((a,b)=>(PR[a.producto]?.nombre||a.producto).localeCompare(PR[b.producto]?.nombre||b.producto)||a.desde.localeCompare(b.desde)).forEach((r,i)=>{const row=wf.getRow(fy++),z=i%2?GRI:BLA;put(row.getCell(1),PR[r.producto]?.nombre||r.producto,null,{b:true,bg:z});MPM.forEach(([k],j)=>put(row.getCell(2+j),r[k]==null?null:+r[k],'0.0000',{bg:z}));put(row.getCell(7),fecha(r.desde),NF.d,{bg:z,h:'center'});put(row.getCell(8),r.fuente||'',null,{bg:z,size:9,wrap:true})});
+  fy+=1;wf.mergeCells(fy,1,fy,8);head(wf.getCell(fy,1),'Costo unitario de materia prima y flete',{bg:AMA,h:'left'});fy++;
+  ['Vigente desde',...MPM.map(([,n,u])=>`${n} (L/${u})`),'Fuente',''].forEach((t,i)=>head(wf.getCell(fy,i+1),t));fy++;
+  enMes(mp.costos||[]).forEach((r,i)=>{const row=wf.getRow(fy++),z=i%2?GRI:BLA;put(row.getCell(1),fecha(r.desde),NF.d,{bg:z,h:'center'});MPM.forEach(([k],j)=>put(row.getCell(2+j),r[k]==null?null:+r[k],NF.L,{bg:z}));put(row.getCell(7),r.fuente||r.por||'',null,{bg:z,size:9});put(row.getCell(8),'',null,{bg:z})});
+  fy+=1;wf.mergeCells(fy,1,fy,8);head(wf.getCell(fy,1),'Peso volumétrico (convierte kg a m³ en los consumos de la app)',{bg:AMA,h:'left'});fy++;
+  ['Vigente desde','Arena San Jorge (kg/m³)','Arena Santa Elena (kg/m³)','Grava 3/8" (kg/m³)','Aditivo (L/gal)','Registró','Nota',''].forEach((t,i)=>head(wf.getCell(fy,i+1),t));fy++;
+  enMes(mp.factores||[]).forEach((r,i)=>{const row=wf.getRow(fy++),z=i%2?GRI:BLA;put(row.getCell(1),fecha(r.desde),NF.d,{bg:z,h:'center'});['arenaSJ','arenaSE','grava'].forEach((k,j)=>put(row.getCell(2+j),+r[k],'#,##0',{bg:z}));put(row.getCell(5),+r.aditivo,'0.000',{bg:z});put(row.getCell(6),r.por||'',null,{bg:z,size:9});put(row.getCell(7),r.nota||'',null,{bg:z,size:9,wrap:true});put(row.getCell(8),'',null,{bg:z})});
+  [26,15,15,15,15,15,14,40].forEach((w,i)=>wf.getColumn(i+1).width=w);
+  /* ---------- Resumen (primera hoja) ---------- */
+  titulo(ws,`DURACRETO · Planta de Bloques — Consumo de materia prima vs ficha`,`${mesTxt} · generado el ${dmy(todayISO())} ${nowHM()} por ${S.nombre||S.u||''} desde Duracreto 360`,8);
+  const T={u:0,cR:0,cF:0,real:{},ficha:{},imp:{}};FC.forEach(r=>{T.u+=r.u;T.cR+=r.cR;T.cF+=r.cF;MPM.forEach(([k])=>{T.real[k]=(T.real[k]||0)+r.real[k];T.ficha[k]=(T.ficha[k]||0)+r.ficha[k];T.imp[k]=(T.imp[k]||0)+(r.real[k]-r.ficha[k])*(+r.cos[k]||0)})});
+  const dv=T.cR-T.cF,dP=T.cF?dv/T.cF:null,nd=new Set(FC.map(r=>r.d)).size;
+  const kpi=(c,lbl,val,nf,sub,neg)=>{ws.mergeCells(4,c,4,c+1);ws.mergeCells(5,c,5,c+1);ws.mergeCells(6,c,6,c+1);const a=ws.getCell(4,c),b=ws.getCell(5,c),d=ws.getCell(6,c);
+    a.value=lbl;a.font=font({size:9,c:'FF55554D',b:true});b.value=val;b.numFmt=nf;b.font=font({size:17,b:true,c:neg===true?'FFC62828':neg===false?'FF1E7A44':NEG});d.value=sub;d.font=font({size:8.5,c:'FF77776E'});
+    [a,b,d].forEach(x=>{x.fill=fill(GRI);x.alignment={indent:1,vertical:'middle',wrapText:true}});
+    for(let rr=4;rr<=6;rr++)for(let cc=c;cc<=c+1;cc++){ws.getCell(rr,cc).border={left:cc===c?{style:'thick',color:{argb:AMA}}:undefined}}};
+  kpi(1,'Costo real de materia prima',+T.cR.toFixed(2),NF.L,`${fmt(T.u)} unidades · ${nd} ${nd===1?'día':'días'}`);
+  kpi(3,'Costo según ficha',+T.cF.toFixed(2),NF.L,'Lo que debió costar con la ficha vigente');
+  kpi(5,dv>0?'Sobrecosto por variación':'Ahorro por variación',+Math.abs(dv).toFixed(2),NF.L,dP==null?'':`${dv>0?'+':'−'}${(Math.abs(dP)*100).toFixed(1)} % contra la ficha`,dv>0.005?true:dv<-0.005?false:null);
+  kpi(7,'Costo por unidad',T.u?+(T.cR/T.u).toFixed(3):null,NF.Lu,T.u?`Ficha: L ${(T.cF/T.u).toFixed(3)}`:'');
+  ws.getRow(4).height=18;ws.getRow(5).height=28;ws.getRow(6).height=26;
+  let sy=8;const sec=(t)=>{ws.mergeCells(sy,1,sy,8);head(ws.getCell(sy,1),t,{bg:NEG,c:AMA,h:'left',size:10.5});ws.getRow(sy).height=20;sy++};
+  sec('Variación por material');['Material','Unidad','Real','Ficha','Variación','%','Costo unitario','Impacto'].forEach((t,i)=>head(ws.getCell(sy,i+1),t,{bg:AMA}));sy++;const sv0=sy;const cosAct=vig(mp.costos||[],R.fin>todayISO()?todayISO():R.fin);
+  MPM.forEach(([k,n,u],i)=>{const row=ws.getRow(sy++),z=i%2?GRI:BLA,r=T.real[k]||0,f=T.ficha[k]||0;put(row.getCell(1),n,null,{b:true,bg:z});put(row.getCell(2),u,null,{bg:z,h:'center'});put(row.getCell(3),+r.toFixed(3),nfQ(u),{bg:z});put(row.getCell(4),+f.toFixed(3),nfQ(u),{bg:z});
+    put(row.getCell(5),+(r-f).toFixed(3),nfV(u),{bg:z,b:true});put(row.getCell(6),f?(r-f)/f:null,NF.pct,{bg:z,b:true});put(row.getCell(7),cosAct?+cosAct[k]:null,NF.L,{bg:z});put(row.getCell(8),+(T.imp[k]||0).toFixed(2),NF.L,{bg:z,b:true})});
+  {const row=ws.getRow(sy);put(row.getCell(1),'Total',null,{b:true,bg:AMA});[2,3,4,5,7].forEach(c=>put(row.getCell(c),'',null,{bg:AMA}));put(row.getCell(6),dP,NF.pct,{b:true,bg:AMA});put(row.getCell(8),+dv.toFixed(2),NF.L,{b:true,bg:AMA});sy++}
+  cfRojoVerde(ws,`F${sv0}:F${sy-1}`);
+  sy++;sec('Costo de materia prima por producto');['Producto','Unidades','Costo real','Costo ficha','Real por unidad','Ficha por unidad','Variación por unidad','%'].forEach((t,i)=>head(ws.getCell(sy,i+1),t,{bg:AMA}));sy++;const sp0=sy;
+  const gq={};FC.forEach(r=>{const a=gq[r.p]=gq[r.p]||{nom:r.nom,u:0,cR:0,cF:0};a.u+=r.u;a.cR+=r.cR;a.cF+=r.cF});
+  Object.values(gq).sort((a,b)=>b.u-a.u).forEach((a,i)=>{const row=ws.getRow(sy++),z=i%2?GRI:BLA;put(row.getCell(1),a.nom,null,{b:true,bg:z});put(row.getCell(2),a.u,NF.u,{bg:z});put(row.getCell(3),+a.cR.toFixed(2),NF.L,{bg:z});put(row.getCell(4),+a.cF.toFixed(2),NF.L,{bg:z});
+    put(row.getCell(5),a.u?a.cR/a.u:null,NF.Lu,{bg:z});put(row.getCell(6),a.u?a.cF/a.u:null,NF.Lu,{bg:z});put(row.getCell(7),a.u?(a.cR-a.cF)/a.u:null,NF.Lu,{bg:z,b:true});put(row.getCell(8),a.cF?(a.cR-a.cF)/a.cF:null,NF.pct,{bg:z,b:true})});
+  if(!FC.length){ws.mergeCells(sy,1,sy,8);put(ws.getCell(sy,1),'No hay días con consumo, producción y ficha en este mes.',null,{i:true});sy++}
+  cfRojoVerde(ws,`H${sp0}:H${Math.max(sp0,sy-1)}`);
+  sy++;sec('Inventario del mes (se calcula en la hoja «Kardex»)');['Material','Unidad','Inventario inicial','Entradas','Consumo','Saldo al cierre','Días de inventario','Conteo físico − kardex'].forEach((t,i)=>head(ws.getCell(sy,i+1),t,{bg:AMA}));sy++;const si0=sy;
+  MPM.forEach(([k,n,u],j)=>{const row=ws.getRow(sy++),z=j%2?GRI:BLA,c=2+j*3;put(row.getCell(1),n,null,{b:true,bg:z});put(row.getCell(2),u,null,{bg:z,h:'center'});
+    put(row.getCell(3),{formula:`IF(Kardex!${col(c+2)}${k0}="","Falta",Kardex!${col(c+2)}${k0})`},nfQ(u),{bg:z,h:'right'});put(row.getCell(4),{formula:`Kardex!${col(c)}${kT}`},nfQ(u),{bg:z});put(row.getCell(5),{formula:`Kardex!${col(c+1)}${kT}`},nfQ(u),{bg:z});
+    put(row.getCell(6),{formula:`Kardex!${col(c+2)}${kT}`},nfQ(u),{bg:z,b:true});put(row.getCell(7),{formula:`Kardex!${col(c+2)}${kT+4}`},'0.0 "días"',{bg:z,b:true});put(row.getCell(8),{formula:`Kardex!${col(c+2)}${kT+2}`},nfV(u),{bg:z})});
+  ws.addConditionalFormatting({ref:`G${si0}:G${sy-1}`,rules:[{type:'cellIs',operator:'lessThan',formulae:['5'],priority:1,style:{fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFF4B4B4'}},font:{color:{argb:'FF8A1111'},bold:true}}}]});
+  ws.addConditionalFormatting({ref:`C${si0}:C${sy-1}`,rules:[{type:'containsText',operator:'containsText',text:'Falta',priority:2,style:{font:{color:{argb:'FFC62828'},italic:true}}}]});
+  {ws.mergeCells(sy,1,sy,8);const c=ws.getCell(sy,1);c.value='«Falta»: escriba el inventario inicial en la hoja Kardex (celdas amarillas). Mientras falten entradas por registrar, el saldo será menor que el real.';c.font=font({size:8.5,i:true,c:'FF77776E'});c.alignment={wrapText:true};ws.getRow(sy).height=24;sy++}
+  if(R.avisos.length){sy++;sec('Avisos');R.avisos.forEach(a=>{ws.mergeCells(sy,1,sy,8);const c=ws.getCell(sy,1);c.value='• '+a;c.font=font({size:9});c.alignment={wrapText:true,indent:1};ws.getRow(sy).height=Math.max(16,Math.ceil(a.length/120)*15);sy++})}
+  sy++;sec('Cómo leer este reporte');['Detalle diario: el consumo de cada día y producto, real contra ficha, con su costo.','Desviaciones: en una sola vista, cuánto se pasó o se quedó corto cada material en cada producción (rojo = más que la ficha; verde = menos).','Entradas: ingresos de material del mes. Las filas amarillas son temporales para que Almacén anote lo que aún no registra en la app.','Kardex: saldo diario por material (inventario inicial + entradas − consumo) y días de inventario contra el mínimo de 5 días.','Ficha y costos: los valores usados para calcular el reporte. Celdas amarillas = para llenar a mano.']
+    .forEach(t=>{ws.mergeCells(sy,1,sy,8);const c=ws.getCell(sy,1);c.value=t;c.font=font({size:9});c.alignment={wrapText:true,indent:1};ws.getRow(sy).height=18;sy++});
+  [24,12,16,16,16,16,16,18].forEach((w,i)=>ws.getColumn(i+1).width=w);
+  wb.worksheets.forEach(w=>{w.pageSetup={...w.pageSetup,orientation:'landscape',paperSize:1,fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:0.4,right:0.4,top:0.5,bottom:0.5,header:0.2,footer:0.2}};w.headerFooter={oddFooter:'&8Duracreto 360 · &A · página &P de &N'}});
+  return await wb.xlsx.writeBuffer()}
 
 /* ===================== Exportar ===================== */
 function elegirExcel(){const md=$('#modal');const desc=`${dmy(F.desde)} a ${dmy(F.hasta)} · ${F.eq?EQ[F.eq].nombre:'todos los grupos'} · ${F.tu?'Turno '+F.tu:'todos los turnos'}${F.cat?' · paros: '+catLabel().toLowerCase():''}`;
