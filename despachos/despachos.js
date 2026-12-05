@@ -495,7 +495,7 @@ function formProg(pre){
  ${plantaSel('fPl',F.planta)}
  <div class="fld"><label>Fecha de entrega · disponibilidad de los próximos 14 días</label><div class="mini" id="fMini"></div><div class="legend" style="margin-top:4px"><span><i style="background:#2E9B57"></i>Holgado</span><span><i style="background:#F49A29"></i>Ajustado</span><span><i style="background:#D64534"></i>Saturado</span></div></div>
  <div class="two"><div class="fld"><label>Fecha</label><input type="date" id="fFec" value="${iso(F.f)}"></div><div class="fld"><label>Hora</label><input type="time" id="fHora" value="${F.h}"></div></div>
- <div id="fChk" class="check ok"></div>
+ <div id="fChk" class="check ok"></div><div id="fCurBox"></div>
  <div class="fld"><label>Transporte</label><div class="seg" id="fTr"><button data-t="P" class="${F.tr==='P'?'on':''}">Transportes Platino</button><button data-t="C" class="${F.tr==='C'?'on':''}">Transporte del cliente</button></div></div>
  <div id="fEqBox"><div class="fld"><label>Tipo de equipo Platino <span class="muted" style="font-weight:400">(para calcular viajes)</span></label><select id="fEqT">${EQT().map(o=>`<option ${o===F.eqT?'selected':''}>${o}</option>`).join('')}</select></div>
  <div class="fld"><label>Equipo Platino asignado <span class="muted" style="font-weight:400">(opcional · si no, lo elige el despachador)</span></label><select id="fEqC" data-tipo="${F.eqT}"><option value="">— Lo define el despachador —</option>${eqOpts(F.eqT,'')}</select></div><div id="fEqW"></div>
@@ -508,18 +508,25 @@ function formProg(pre){
  const fec=()=>fromIso($('#fFec').value);
  const mini=()=>{let h='';for(let i=0;i<14;i++){const k=addD(TODAY,i);const rt=carga(k)/cap();const d=pd(k);h+=`<div class="${k===fec()?'sel':''}" style="background:${rt?satCol(rt):'#9aa39b'}" data-k="${k}">${DIAS[d.getDay()].slice(0,2)}<small>${d.getDate()}</small><small>${pct(rt).replace(' ','')}</small></div>`}
   $('#fMini').innerHTML=h;$('#fMini').querySelectorAll('div').forEach(e=>e.onclick=()=>{$('#fFec').value=iso(e.dataset.k);upd()})};
- const upd=()=>{mini();const f=fec(),pl=plantaVal('fPl'),cli=$('#fCli').value,eqT=$('#fEqT').value,need={},usoPed={},msgs=[];let ok=true,okQ=true,sinConteo=false;
+ const upd=()=>{mini();const f=fec(),pl=plantaVal('fPl'),cli=$('#fCli').value,eqT=$('#fEqT').value,need={},usoPed={},msgs=[];let ok=true,okQ=true,sinConteo=false,curOk=true,necCur=[];
   lines.forEach((L,i)=>{prodSegSync(L.p);tapaSync(L.p);L.prod=prodVal(L.p);L.q=+$('#'+L.c).value||0;L.tapa=tapaDe(L.p);if(L.q<=0)okQ=false;
    L.ped=pedDe(i,L.prod,cli,pl);L.tPed=L.tapa?pedDe(-1,L.tapa,cli,pl):null;
    const add=(pr,ped)=>{const n=need[pr]||(need[pr]={q:0,cubre:0,peds:[]});n.q+=L.q;if(ped&&pedFormal(ped)){const u=usoPed[ped.id]||0,cb=Math.max(0,Math.min(L.q,ped.porProg-u));usoPed[ped.id]=u+cb;n.cubre+=cb;if(cb&&!n.peds.includes(ped.id))n.peds.push(ped.id)}};
    add(L.prod,L.ped);if(L.tapa)add(L.tapa,L.tPed)});
   Object.entries(need).forEach(([pr,n])=>{const lib0=invLibre(pr,f,pl);if(lib0===Infinity){sinConteo=true;return}/* 2-dic: desde un pedido formal: su parte apartada + lo libre, sin pasar del stock físico menos lo ya programado */const fis=lib0+((invDe(pr,pl)||{}).compPed||0),lib=n.cubre?Math.min(fis,n.cubre+Math.max(0,lib0)):lib0,cur=(invDe(pr,pl)||{}).cur||0,ap=n.peds.length?` (incluye lo vendido o apartado en ${n.peds.map(i=>{const z=pedidos().find(y=>y.id===i);return z?pedLbl(z):i}).join(', ')})`:'';
    if(n.q<=lib)msgs.push(`✔ <b>${esc(pr)}</b>: libre para entregar el ${f}: ${fmt(lib)}${ap}${cur?'; cuenta solo lo que ya terminó de curar para esa fecha':''}. Después de programar quedan ${fmt(lib-n.q)}.`);
-   else{ok=false;msgs.push(`✖ <b>${esc(pr)}: falta inventario.</b> Libre para entregar el ${f}: ${fmt(Math.max(lib,0))}${ap}${cur?' (lo que sigue en curado para esa fecha no cuenta)':''}; se piden ${fmt(n.q)}.`)}});
+   else{/* 6-dic: en Prefabricados, si contando lo que está en curado sí alcanza, se puede programar como «Entrega en curado» con visto bueno de Calidad */
+    const libC0=S.biz==='P'?invLibre(pr,'31/12/2099',pl):-Infinity,fisC=libC0+((invDe(pr,pl)||{}).compPed||0),libC=n.cubre?Math.min(fisC,n.cubre+Math.max(0,libC0)):libC0;
+    if(S.biz==='P'&&n.q<=libC){curOk=false;necCur.push(pr);msgs.push(`⚠ <b>${esc(pr)}: lo ya curado no alcanza.</b> Libre el ${f}: ${fmt(Math.max(lib,0))}${ap}; se piden ${fmt(n.q)}. <b>La única forma es entregar producto que todavía está en curado</b> (hay ${fmt(cur)} en curado).`)}
+    else{ok=false;msgs.push(`✖ <b>${esc(pr)}: falta inventario.</b> Libre para entregar el ${f}: ${fmt(Math.max(lib,0))}${ap}${cur?' (ni contando lo que sigue en curado alcanza)':''}; se piden ${fmt(n.q)}.`)}}});
+  const cb=$('#fCurBox'),prevCur=$('#fCur')&&$('#fCur').checked;
+  cb.innerHTML=ok&&necCur.length?`<label class="segsw" style="display:flex;align-items:flex-start;gap:8px;background:#FFF6E8;border:1px solid #F49A2966;border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:12.5px"><input type="checkbox" id="fCur" ${prevCur?'checked':''} style="margin-top:2px"><span><b>Entregar desde curado</b> (autorizado por gerencia). Se programa marcado como «Entrega en curado» y se envía la solicitud a Calidad: <b>no puede salir sin su visto bueno</b>.</span></label>`:'';
+  if($('#fCur'))$('#fCur').onchange=upd;
+  if(necCur.length&&$('#fCur')&&$('#fCur').checked)curOk=true;
   const c=$('#fChk');
   if(!msgs.length){c.className='check wa';c.innerHTML='▤ <b>Inventario sin conteo inicial.</b> Todavía no se valida el inventario al programar.'}
-  else{c.className='check '+(ok?'ok':'no');c.innerHTML=(ok?'':'<b>No se puede programar:</b> baja la cantidad o elige otra fecha.<br>')+msgs.join('<br>')+(sinConteo?'<br>▤ Algún producto todavía no tiene conteo inicial: ese no se valida.':'')}
-  $('#fSave').disabled=!ok||!okQ||!cli||!$('#fAse').value;
+  else{c.className='check '+(!ok?'no':necCur.length?'wa':'ok');c.innerHTML=(ok?'':'<b>No se puede programar:</b> baja la cantidad o elige otra fecha.<br>')+msgs.join('<br>')+(sinConteo?'<br>▤ Algún producto todavía no tiene conteo inicial: ese no se valida.':'')}
+  $('#fSave').disabled=!ok||!curOk||!okQ||!cli||!$('#fAse').value;$('#fSave').textContent=ok&&necCur.length?'Programar entrega en curado y pedir visto bueno a Calidad':'Programar';
   $('#fEqBox').style.display=tr==='P'?'':'none';
   lines.forEach(L=>{const cap=tr==='P'?capOf(L.prod,eqT):null,q=L.q,n=cap?Math.ceil(q/cap):1;L.cap=cap;
    if(L.trips.length!==n||L.trips._q!==q||L.trips._cap!==cap){L.trips=[];let rest=q;for(let i=0;i<n;i++){const c2=Math.min(cap||q,rest);rest-=c2;L.trips.push({c:c2,f,h:i===0?$('#fHora').value:addH($('#fHora').value,i*2)})}L.trips._q=q;L.trips._cap=cap}});
@@ -546,13 +553,14 @@ function formProg(pre){
  $('#fSave').onclick=async()=>{if(tr==='P'&&$('#fEqC').value&&$('#fEqC').dataset.ok!=='1'){toast('Confirma si el equipo ya salió del taller o elige otro');return}
   if(lines.some(L=>L.trips.some(t=>!(t.c>0)||!t.f||!t.h))){toast('Revisa cantidad, fecha y hora de cada viaje');return}
   const cli=$('#fCli').value.trim(),eqC=tr==='P'?$('#fEqC').value:'';
-  const b0={cli,ase:$('#fAse').value,tipo:$('#fTipo').value,tr,eqT:tr==='P'?$('#fEqT').value:'',eqC,planta:plantaVal('fPl')},lineas=[];
+  const enCur=!!($('#fCur')&&$('#fCur').checked);
+  const b0={cli,ase:$('#fAse').value,tipo:$('#fTipo').value,tr,eqT:tr==='P'?$('#fEqT').value:'',eqC,planta:plantaVal('fPl'),curado:enCur},lineas=[];
   lines.forEach((L,i)=>{const b=Object.assign({},b0,{prod:L.prod,reprogDe:i===0?(F.reprogDe||''):'',pedido:L.ped?L.ped.id:'',habilitar:i===0&&$('#fEqC').dataset.hab==='1'});
    lineas.push({viajes:L.trips.map(t=>Object.assign({},b,{c:t.c,f:iso(t.f),h:t.h}))});
    if(L.tapa)lineas.push({viajes:L.trips.map(t=>Object.assign({},b,{prod:L.tapa,reprogDe:'',habilitar:false,pedido:L.tPed?L.tPed.id:'',c:t.c,f:iso(t.f),h:t.h}))})});
   const nv=lineas.reduce((s,l)=>s+l.viajes.length,0);
-  const neg=S.biz,tmp=[];lineas.forEach(l=>l.viajes.forEach(v=>tmp.push({id:'⏳'+(++tmpN),f:v.f,h:v.h,cli:v.cli,ase:v.ase,tipo:v.tipo,prod:v.prod,cant:v.c,tr:v.tr,eqT:v.eqT,eqC:v.eqC,ent:0,entregas:[],causa:'',st:'Programado',cal:null,req:'',reqBy:'',reqNota:'',grp:'',pl:neg==='P'?(v.planta||D.miPl||'San Pedro Sula'):''})));
-  enFondo('ruta_programarVarios',{lineas},`Programado: ${lineas.length>1?lineas.length+' productos · ':''}${nv} despacho${nv>1?'s':''} · ${esc(cli)}`,
+  const neg=S.biz,tmp=[];lineas.forEach(l=>l.viajes.forEach(v=>tmp.push({id:'⏳'+(++tmpN),f:v.f,h:v.h,cli:v.cli,ase:v.ase,tipo:v.tipo,prod:v.prod,cant:v.c,tr:v.tr,eqT:v.eqT,eqC:v.eqC,ent:0,entregas:[],causa:'',st:'Programado',cal:null,req:'',reqBy:'',reqNota:'',grp:'',cur:enCur?'Sí':'',pl:neg==='P'?(v.planta||D.miPl||'San Pedro Sula'):''})));
+  enFondo('ruta_programarVarios',{lineas},`Programado${enCur?' (entrega en curado · se avisó a Calidad)':''}: ${lineas.length>1?lineas.length+' productos · ':''}${nv} despacho${nv>1?'s':''} · ${esc(cli)}`,
    ()=>{const R=recs(neg);tmp.forEach(t=>{if(!R.some(z=>z.id===t.id))R.push(conv(t))})});
   closeModal();S.date=lines[0].trips[0].f;render()};
  upd()}
@@ -595,7 +603,7 @@ function vEje(){
  <div class="tabs">${Object.entries(T).map(([k,v])=>`<button class="${S.ejeTab===k?'on':''}" onclick="S.ejeTab='${k}';render()">${v[0]}${k==='ejec'?'':k!=='reg'&&k!=='prox'&&v[1].length?`<b>${v[1].length}</b>`:` (${v[1].length})`}</button>`).join('')}</div>
  ${D.bolDesde?'<p class="muted" style="font-size:11.5px;margin:-4px 0 10px">Las salidas se registran solas con las boletas de SAP (cada 15 minutos). Lo programado se cierra al llegar su boleta.</p>':''}
  ${S.ejeTab==='ejec'?ejecHtml():`<div class="dl">${r.length?r.map(x=>{const i=stInfo(x);if(x.req==='pend')return `<div class="di" style="border-left-color:#3A6EA5;opacity:.85;cursor:default"><div class="top"><span>Hoy · ${x.h}</span><span>${x.id}</span></div><div class="c">${esc(x.cli)}</div><div class="p">${x.prod} · <b>${fmt(x.cant)}</b> ${BIZ[S.biz].u}</div><div class="ft"><span class="st s-lib">⏳ Esperando aprobación de Fernando</span> <span class="tag">sin programar</span></div></div>`;
-  return `<div class="di ${i[2]}" onclick="${S.ejeTab==='reg'?`detalle('${x.id}')`:`ejecutar('${x.id}')`}"><div class="top"><span>${x.f===TODAY?'Hoy':x.f} · ${x.h}</span><span>${x.id}</span></div><div class="c">${esc(x.cli)}</div><div class="p">${x.prod} · <b>${fmt(saldo(x)||x.cant)}</b> ${BIZ[S.biz].u}${x.ent&&saldo(x)?` <span class="muted">(de ${fmt(x.cant)})</span>`:''}</div><div class="ft">${st(x)} ${trTxt(x)} <span class="tag">${esc(x.ase)}</span>${autDe(x.id)?' <span class="st s-par">⏳ Esperando autorización de Fernando</span>':''}</div></div>`}).join(''):'<div class="card empty">No hay despachos en esta lista.</div>'}</div>`}`;
+  return `<div class="di ${i[2]}" onclick="${S.ejeTab==='reg'?`detalle('${x.id}')`:`ejecutar('${x.id}')`}"><div class="top"><span>${x.f===TODAY?'Hoy':x.f} · ${x.h}</span><span>${x.id}</span></div><div class="c">${esc(x.cli)}</div><div class="p">${x.prod} · <b>${fmt(saldo(x)||x.cant)}</b> ${BIZ[S.biz].u}${x.ent&&saldo(x)?` <span class="muted">(de ${fmt(x.cant)})</span>`:''}</div><div class="ft">${st(x)} ${trTxt(x)} <span class="tag">${esc(x.ase)}</span>${x.cur?' <span class="st s-par">⚠ En curado</span>':''}${autDe(x.id)?' <span class="st s-par">⏳ Esperando autorización de Fernando</span>':''}</div></div>`}).join(''):'<div class="card empty">No hay despachos en esta lista.</div>'}</div>`}`;
  if(S.ejeTab==='ejec')ejecWire();
  clearInterval(window._clk);window._clk=setInterval(()=>{const c=$('#clk');if(c)c.textContent=nowHM()},10000)}
 let FOTO=null;
@@ -688,11 +696,12 @@ function vCal(){if(S.biz!=='P'){S.biz='P'}
  const pend=r.filter(x=>!x.cal&&x.req!=='pend'&&x.req!=='rech'),hechas=recs().filter(x=>x.cal&&x.cal.fe===TODAY);
  $('#main').innerHTML=`<div class="tools"><div><b style="font-size:16px;text-transform:capitalize">${largo(TODAY)}</b><div class="muted" style="font-size:11.5px">Prefabricados · valida el producto antes de que se despache</div></div></div>
  <h3 style="font-size:14px">Por validar (${pend.length})</h3>
- <div class="dl">${pend.length?pend.map(x=>`<div class="di cal" onclick="validar('${x.id}')"><div class="top"><span>${x.f===TODAY?'Hoy':x.f} · ${x.h}${pd(x.f)<pd(TODAY)?' <b style="color:#D64534">· atrasado</b>':''}</span><span>${x.id}</span></div><div class="c">${esc(x.cli)}</div><div class="p">${x.prod} · <b>${fmt(saldo(x))}</b> piezas</div><div class="ft">${st(x)} ${trTxt(x)}</div></div>`).join(''):'<div class="card empty">Nada pendiente por validar.</div>'}</div>
+ <div class="dl">${pend.length?pend.map(x=>`<div class="di cal" onclick="validar('${x.id}')"><div class="top"><span>${x.f===TODAY?'Hoy':x.f} · ${x.h}${pd(x.f)<pd(TODAY)?' <b style="color:#D64534">· atrasado</b>':''}</span><span>${x.id}</span></div><div class="c">${esc(x.cli)}</div><div class="p">${x.prod} · <b>${fmt(saldo(x))}</b> piezas</div><div class="ft">${st(x)} ${trTxt(x)}${x.cur?' <span class="st s-par">⚠ Entrega en curado</span>':''}</div></div>`).join(''):'<div class="card empty">Nada pendiente por validar.</div>'}</div>
  <h3 style="font-size:14px;margin-top:18px">Validadas hoy (${hechas.length})</h3>
  <div class="dl">${hechas.map(x=>`<div class="di ${x.cal.ok?'lib':'no'}" onclick="reciboCal('${x.id}')"><div class="top"><span>${x.cal.h} · ${esc(x.cal.u)}</span><span>${x.id}</span></div><div class="c">${esc(x.cli)}</div><div class="p">${x.prod} · ${fmt(x.cant)} piezas</div><div class="ft"><span class="st ${x.cal.ok?'s-lib':'s-rech'}">${x.cal.ok?'Cumple · autorizado':'No cumple'}</span> <span class="tag">ver comprobante</span></div></div>`).join('')}</div>`}
 function validar(id){const x=recs().find(x=>x.id===id);FOTO=null;let ok=1;
  modal('Validación de calidad · '+x.id,`<div class="info"><span>Cliente: <b>${esc(x.cli)}</b></span><span>Fecha: <b>${x.f} ${x.h}</b></span><span>Producto: <b>${x.prod}</b></span><span>Cantidad: <b>${fmt(saldo(x))}</b> piezas</span></div>
+ ${x.cur?'<div class="check wa">⚠ <b>Entrega en curado.</b> El producto todavía no termina su curado; gerencia autorizó entregarlo. Con «Cumple» das el visto bueno para que salga así y queda registrado.</div>':''}
  <div class="fld"><label>¿El producto cumple?</label><div class="seg" id="qOk"><button class="on" data-v="1">✔ Cumple</button><button data-v="0">✕ No cumple</button></div></div>
  <div class="fld"><label>Nota</label><textarea id="qNot" rows="2" placeholder="Ej. sin fisuras, curado completo, dimensiones correctas"></textarea></div>
  <div class="fld"><label>Fotografía <span class="muted" style="font-weight:400">(obligatoria)</span></label>${fotoInput('qFoto')}</div>
