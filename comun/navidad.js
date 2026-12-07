@@ -62,6 +62,8 @@
 
   const css = `
 .dcn-guirnalda{position:absolute;left:0;right:0;bottom:-24px;height:38px;background:${GUIR} repeat-x left top/360px 38px;pointer-events:none;z-index:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.25))}
+header.top{border-bottom-color:#12130F!important}
+.hdr{border-bottom-color:var(--neg,#12130F)!important}
 .top .ini,.prox-dlg .av{position:relative;overflow:visible}
 .top .ini::before{content:"";position:absolute;width:32px;height:26px;left:50%;top:-15px;background:${GORRO} no-repeat center/contain;transform:translateX(-46%) rotate(-8deg);transform-origin:50% 100%;pointer-events:none}
 .prox-dlg .av::before{content:"";position:absolute;width:44%;height:36%;left:30%;top:-15%;background:${GORRO} no-repeat center/contain;transform:rotate(-10deg);pointer-events:none;z-index:2}
