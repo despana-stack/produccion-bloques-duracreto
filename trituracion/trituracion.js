@@ -51,12 +51,14 @@ const PLANTAS=()=>D.plantas;
 const plantaDe=n=>D.plantas.find(p=>p.n===n)||null;
 /* Una planta opera en una fecha si ya empezó («Desde», cribas nuevas) y está «Operando» (o su estado de paro empezó después de esa fecha) */
 /* 4-dic: la capacidad cuenta aunque la planta esté en reparación (capacidad sin aprovechar); deja de contar si queda «Fuera de servicio» */
-const operaEn=(p,f)=>!!p&&(!p.desde||f>=p.desde)&&(!/fuera|inactiv|traslad|baja/i.test(p.est)||(!!p.estD&&f<p.estD));
+const operaEn=(p,f)=>!!p&&(!p.desde||f>=p.desde)&&(!/fuera|inactiv|traslad|baja|apoyo/i.test(p.est)||(!!p.estD&&f<p.estD));
 /* ¿Se le exige reporte? Solo si estaba operando ese día */
 const reportaEn=(p,f)=>!!p&&(!p.desde||f>=p.desde)&&(p.est==='Operando'||(!!p.estD&&f<p.estD));
 const prodsDe=pl=>D.prods.filter(x=>!x.pls||x.pls.split(',').map(s=>s.trim()).includes(pl));
-const operando=()=>D.plantas.filter(p=>p.est==='Operando'&&(!p.desde||D.hoy>=p.desde));
-const corto=n=>{const m=String(n).match(/T-0\d/);if(m)return m[0];const p=plantaDe(n);return p&&p.id?p.id:n};
+/* «Apoyo» (6-dic): la planta trabaja y reporta, pero su capacidad no entra en la meta (T-02 mientras opera la Metso) */
+const activa=p=>p.est==='Operando'||/apoyo/i.test(p.est);
+const operando=()=>D.plantas.filter(p=>activa(p)&&(!p.desde||D.hoy>=p.desde));
+const corto=n=>String(n); // 6-dic: siempre el nombre completo de la planta (Diego)
 const sitios=()=>[...new Set(D.plantas.map(p=>p.ub||'San Jorge'))].join(' y ');
 const enPlanta=(pl,sel)=>!sel||pl===sel;
 const prodN=id=>(D.prods.find(p=>p.id===id)||{n:id}).n;
@@ -83,8 +85,8 @@ const bz=(l,bg,c)=>`<span class="bz" style="background:${bg};color:${c}" aria-hi
 /* 4-dic: «Días del mes» (1-15 / 16-31) y «Desde» de la planta, igual que Trituracion.gs */
 const enDiasMes=(dm,f)=>{const m=String(dm||'').match(/(\d+)\s*-\s*(\d+)/);if(!m)return true;const d=+f.slice(8,10);return d>=+m[1]&&d<=+m[2]};
 function turnosDe(planta,fecha){const p=plantaDe(planta);if(p&&p.desde&&fecha<p.desde)return[];
-  const c=D.turnos.filter(x=>(!x.pl||x.pl===planta)&&x.d<=fecha&&enDiasMes(x.dm,fecha));if(!c.length)return[];
-  const esp=c.filter(x=>x.pl===planta),b=esp.length?esp:c,d=b.reduce((m,x)=>x.d>m?x.d:m,'');return b.filter(x=>x.d===d).slice().sort((a,b)=>minOf(a.i)-minOf(b.i))}
+  const propia=D.turnos.some(x=>x.pl===planta&&x.d<=fecha);
+  const b=D.turnos.filter(x=>(propia?x.pl===planta:!x.pl)&&x.d<=fecha&&enDiasMes(x.dm,fecha));if(!b.length)return[];const d=b.reduce((m,x)=>x.d>m?x.d:m,'');return b.filter(x=>x.d===d).slice().sort((a,b)=>minOf(a.i)-minOf(b.i))}
 /* Capacidad instalada = m³/h de la planta × horas de sus turnos del día (solo días hábiles y con la planta operando) */
 const hProg=(pl,f)=>{const p=plantaDe(pl);if(!p||!habil(f)||!operaEn(p,f))return 0;return turnosDe(pl,f).reduce((s,t)=>s+largo(t.i,t.f),0)/60};
 const capDia=(pl,f)=>{const p=plantaDe(pl);return p?p.cap*hProg(pl,f):0};
@@ -100,7 +102,7 @@ function ultimoTurnoTerminado(planta){const ahora=D.hoy+' '+D.ahora,lista=[];
   for(let k=-3;k<=0;k++){const f=addD(D.hoy,k);turnosDe(planta,f).forEach(t=>{const fin=minOf(t.i)>minOf(t.f)?addD(f,1)+' '+t.f:f+' '+t.f;if(fin<=ahora)lista.push({fecha:f,t,fin})})}
   return lista.sort((a,b)=>a.fin<b.fin?-1:1).pop()||null}
 const paroAbierto=pl=>D.paros.find(p=>p.est==='Abierto'&&p.pl===pl);
-const habil=f=>{const dw=dOf(f).getDay(),s=String(D.cfg.dias||'Lun-Sáb').toLowerCase();if(/lun-vie/.test(s))return dw>=1&&dw<=5;if(/lun-dom|todos/.test(s))return true;return dw>=1&&dw<=6};
+const habil=f=>{if((D.cfg.feriados||[]).includes(f))return false;const dw=dOf(f).getDay(),s=String(D.cfg.dias||'Lun-Sáb').toLowerCase();if(/lun-vie/.test(s))return dw>=1&&dw<=5;if(/lun-dom|todos/.test(s))return true;return dw>=1&&dw<=6};
 function diasHabiles(f0,f1){let n=0;for(let d=f0;d<=f1;d=addD(d,1))if(habil(d))n++;return n}
 const metaDia=f=>{const ym=f.slice(0,7);return D.cfg.meta/Math.max(1,diasHabiles(ym+'-01',finMes(ym)))};
 const equilDia=f=>{const ym=f.slice(0,7);return D.cfg.equil/Math.max(1,diasHabiles(ym+'-01',finMes(ym)))};
@@ -168,7 +170,8 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&menuAbierto&&!escritorio())a
 const plantaSel=()=>`<div class="plsel" role="group" aria-label="Planta">${D.plantas.map(p=>`<button class="${PL===p.n?'on':''}" data-pl="${esc(p.n)}" title="${esc(p.n)}">${esc(corto(p.n))}</button>`).join('')}<button class="${PL===''?'on':''}" data-pl="">Todas</button></div>`;
 function conectarPlanta(fn){document.querySelectorAll('[data-pl]').forEach(b=>b.onclick=()=>{PL=b.dataset.pl;store.set(PLK,PL);fn()})}
 const plTxt=()=>PL||'Todas las plantas';
-const estPlanta=p=>p.est==='Operando'?'<span class="pill ok">Operando</span>':`<span class="pill bad">${esc(p.est)}${p.estD?' desde '+dm(p.estD):''}</span>`;
+const estPlanta=p=>{const a=D&&paroAbierto(p.n);if(a)return`<span class="pill parado"><i></i>En paro desde las ${h12(a.i)}${a.f!==D.hoy?' del '+dm(a.f):''}</span>`;
+  return p.est==='Operando'?'<span class="pill ok">Operando</span>':`<span class="pill ${/apoyo/i.test(p.est)?'blue':'bad'}">${esc(p.est)}${p.estD?' desde '+dm(p.estD):''}</span>`};
 
 /* ===================== Envío en segundo plano =====================
  * Al tocar Guardar el registro entra a una cola en el teléfono, se ve al instante y se envía solo (con reintentos si no hay señal).
@@ -249,12 +252,12 @@ function renderRegistro(){
    <p>Trituración ${esc(sitios())} · ${diaN(D.hoy)} ${dmy(D.hoy)} · ${h12(D.ahora)}</p></div>
    ${FALLOS.map((f,i)=>`<div class="warnbox bad">No se guardó ${esc(f.desc)}: ${esc(f.error)} <button class="lnk" data-xf="${i}">Entendido</button></div>`).join('')}
    ${avisos.map(a=>`<div class="warnbox">${a}</div>`).join('')}
-   <div class="pstate">${D.plantas.map(p=>{const a=paroAbierto(p.n),ta=p.est==='Operando'?turnoAhora(p.n):null;
+   <div class="pstate">${D.plantas.map(p=>{const a=paroAbierto(p.n),ta=activa(p)?turnoAhora(p.n):null;
      return`<div class="pst ${a?'bad':''}" style="--pc:${colPl(p.n)}"><div class="h"><b>${esc(p.n)}</b>${a?'<span class="pill parado"><i></i>En paro</span>':estPlanta(p)}</div>
       <span class="note">${a?`${a.c?esc(a.c):'Causa por definir'}${a.e?' · '+esc(a.e):''} · desde las ${h12(a.i)}${a.f!==D.hoy?' del '+dm(a.f):''} · avisó ${esc(String(a.n).split(' ')[0])}`:ta?`${esc(ta.t.t)} · ${h12(ta.t.i)} a ${h12(ta.t.f)}`:p.est==='Operando'?'Fuera de turno':'No se reporta mientras esté en reparación'}</span>
-      ${can('paro')?(a?`<button class="btn small dark" data-cerrar="${esc(a.id)}">Terminar paro</button>`:p.est==='Operando'?`<button class="bell" data-bell="${esc(p.n)}" aria-label="Avisar paro en ${esc(p.n)}">${IC.bell}<span>Avisar paro</span></button>`:''):''}</div>`}).join('')}</div>
+      ${can('paro')?(a?`<button class="btn small dark" data-cerrar="${esc(a.id)}">Terminar paro</button>`:activa(p)?`<button class="bell" data-bell="${esc(p.n)}" aria-label="Avisar paro en ${esc(p.n)}">${IC.bell}<span>Avisar paro</span></button>`:''):''}</div>`}).join('')}</div>
    <div class="tiles">
-    ${can('prod')&&D.plantas.some(p=>p.mi&&p.est==='Operando')?`<button class="tile t1" data-f="carga"><div class="ic">${IC.tolva}</div><div><b>Carga a tolva</b><span>Cubetas de material integral, cada hora (trituradoras)</span></div></button>`:''}
+    ${can('prod')&&D.plantas.some(p=>p.mi&&activa(p))?`<button class="tile t1" data-f="carga"><div class="ic">${IC.tolva}</div><div><b>Carga a tolva</b><span>Cubetas de material integral, cada hora (trituradoras)</span></div></button>`:''}
     ${can('prod')?`<button class="tile t5" data-f="prodq"><div class="ic">${IC.turno}</div><div><b>Producción</b><span>Producto terminado por pila, al terminar cada turno</span></div></button>`:''}
     ${can('paro')?`<button class="tile t4" data-f="paro"><div class="ic">${IC.paro}</div><div><b>Reportar paro</b><span>Un paro que ya pasó: inicio, fin y causa</span></div></button>`:''}
     <div class="tile t3 prox-t" aria-disabled="true"><div class="ic">${IC.diesel}</div><div><b>Diésel</b><span>Despachos del camión cisterna por equipo</span></div><span class="prox">Próximamente</span></div>
@@ -311,7 +314,7 @@ function formCarga(){if(!F||F.k!=='carga')nuevaCarga();
   const p=plantaDe(F.planta),ts=turnosDe(F.planta,F.fecha);if(!ts.find(t=>t.t===F.turno)){F.turno=ts.length?ts[0].t:'';sugerirHoras()}
   const t=ts.find(x=>x.t===F.turno),cs=D.alim.filter(a=>a.f===F.fecha&&a.pl===F.planta&&a.t===F.turno).sort((a,b)=>rel(a.i,t?t.i:'00:00')-rel(b.i,t?t.i:'00:00'));
   $('#main').innerHTML=`<div class="col">${formHead('Carga a tolva','Cubetas de material integral que entraron a la tolva')}
-   <div class="field" data-k="planta"><span class="lbl">Planta</span>${choice('cPlanta',D.plantas.filter(x=>x.mi).map(x=>[x.n,esc(x.n),x.est==='Operando'?esc(x.alim):esc(x.est)]),F.planta)}<span class="hint">Las cribas no llevan carga a tolva: solo reportan la producción.</span></div>
+   <div class="field" data-k="planta"><span class="lbl">Planta</span>${choice('cPlanta',D.plantas.filter(x=>x.mi).map(x=>[x.n,esc(x.n),activa(x)?esc(x.alim):esc(x.est)]),F.planta)}<span class="hint">Las cribas no llevan carga a tolva: solo reportan la producción.</span></div>
    <div class="field" data-k="fecha"><label for="fFecha">Fecha en que empezó el turno</label><input class="in-ctl" type="date" id="fFecha" value="${F.fecha}" max="${D.hoy}" ${minFecha()?`min="${minFecha()}"`:''}></div>
    <div class="field" data-k="turno"><span class="lbl">Turno</span>${ts.length?choice('cTurno',ts.map(x=>[x.t,esc(x.t),h12(x.i)+' a '+h12(x.f)]),F.turno):'<p class="note">No hay turnos configurados para esta fecha.</p>'}</div>
    <div class="field" data-k="op"><label for="fOp">Operador de controles</label><select class="in-ctl" id="fOp">${opsOpts(F.op)}</select><span class="hint">Si rotaron, elija quién operó la planta en esa hora.</span></div>
@@ -356,7 +359,7 @@ function formProd(){if(!F||F.k!=='prod'){view='prodq';return render()}
   const otros=D.rep.filter(r=>r.f===F.fecha&&r.pl===F.planta&&r.t!==F.turno);
   $('#main').innerHTML=`<div class="col">${formHead(prev?'Corregir producción':'Producción','Producto terminado por pila')}
    <div class="dayline"><span>${cap1(diaN(F.fecha))} <b>${dmy(F.fecha)}</b></span><button class="btn small ghost" id="cambiaDia">Cambiar día</button></div>
-   <div class="field"><span class="lbl">Planta</span>${choice('cPlanta',D.plantas.map(x=>[x.n,esc(x.n),x.est==='Operando'?'':esc(x.est)]),F.planta)}</div>
+   <div class="field"><span class="lbl">Planta</span>${choice('cPlanta',D.plantas.map(x=>[x.n,esc(x.n),activa(x)?'':esc(x.est)]),F.planta)}</div>
    <div class="field" data-k="turno"><span class="lbl">Turno</span>${ts.length?choice('cTurno',ts.map(x=>{const r=D.rep.find(q=>q.f===F.fecha&&q.pl===F.planta&&q.t===x.t);return[x.t,esc(x.t),h12(x.i)+' a '+h12(x.f)+(r?' · ya reportó '+fmt(r.m3)+' m³':'')]}),F.turno):'<p class="note">No hay turnos configurados para esta fecha.</p>'}</div>
    ${prev?`<div class="warnbox">Ya hay producción del ${esc(F.turno)} de ${esc(corto(F.planta))} del ${dmy(F.fecha)} (${fmt(prev.m3)} m³${prev.op&&!/^Sin dato/.test(prev.op)?', '+esc(prev.op):''}). Lo que guarde ahora la reemplaza.</div>`:''}
    ${otros.length?`<p class="note" style="margin:-4px 0 12px">Ese día ya reportó: ${otros.map(r=>`${r.t==='Día'?'sin turno':esc(r.t)} ${fmt(r.m3)} m³${r.op&&!/^Sin dato/.test(r.op)?' ('+esc(r.op)+')':''}`).join(' · ')}. Se suma a lo que guarde ahora.</p>`:''}
@@ -392,7 +395,7 @@ function convertirUnidad(u){if(u===F.unidad)return;const c=(plantaDe(F.planta)||
 /* ---------- Reportar paro (ya pasado) ---------- */
 function formParoRep(){if(!F||F.k!=='paro'){const pl=plantaDefecto();F={k:'paro',planta:pl,fecha:D.hoy,ini:'',fin:ahoraRedondo(),causa:'',equipo:'',texto:''}}
   $('#main').innerHTML=`<div class="col">${formHead('Reportar paro','Un paro que no se avisó en el momento. Para avisar en el momento use la campana.')}
-   <div class="field"><span class="lbl">Planta</span>${choice('cPl',D.plantas.map(x=>[x.n,esc(x.n),x.est==='Operando'?'':esc(x.est)]),F.planta)}</div>
+   <div class="field"><span class="lbl">Planta</span>${choice('cPl',D.plantas.map(x=>[x.n,esc(x.n),activa(x)?'':esc(x.est)]),F.planta)}</div>
    <div class="field" data-k="fecha"><label for="pFecha">Fecha en que empezó</label><input class="in-ctl" type="date" id="pFecha" value="${F.fecha}" max="${D.hoy}" ${minFecha()?`min="${minFecha()}"`:''}></div>
    <div class="row2"><div class="field" data-k="ini"><span class="lbl">Hora de inicio</span>${horaCtl('pIni',F.ini,'Hora de inicio')}</div><div class="field" data-k="fin"><span class="lbl">Hora de fin</span>${horaCtl('pFin',F.fin,'Hora de fin')}</div></div>
    <p class="note" id="pDur" style="margin:-6px 0 12px"></p>
@@ -441,7 +444,7 @@ function diaDe(X,f,pl){const d=X.dias.find(x=>x.f===f&&x.pl===pl)||{f,pl,m3:0,in
 const diasDe=(X,f0,f1,sel)=>{const ks={};X.dias.concat(X.rep).concat(X.alim).forEach(x=>{if(x.f>=f0&&x.f<=f1&&enPlanta(x.pl,sel))ks[x.f+'|'+x.pl]=1});
   for(let d=f0;d<=f1;d=addD(d,1))D.plantas.forEach(p=>{if(enPlanta(p.n,sel)&&hProg(p.n,d))ks[d+'|'+p.n]=1});return Object.keys(ks).sort().map(k=>diaDe(X,...k.split('|')))};
 /* Cumplimiento contra la capacidad instalada: m³ ÷ (m³/h de la planta × horas de los turnos programados) */
-function rend(ds){const c=ds.filter(d=>d.cap>0);const m=suma(c,'m3'),cap=suma(c,'cap'),h=suma(c,'hpc');return{m,cap,h,mh:h?m/h:0,rel:cap?m/cap:0,n:c.length}}
+function rend(ds){const m=suma(ds,'m3'),cap=suma(ds,'cap'),h=suma(ds,'hpc');/* la producción de una planta de apoyo suma, aunque su capacidad no entre en la meta */return{m,cap,h,mh:h?m/h:0,rel:cap?m/cap:0,n:ds.filter(d=>d.cap>0).length}}
 const nivel=r=>r>=.95?'ok':r>=.8?'warn':'bad';
 const tsTxt=ts=>{const m=String(ts||'').match(/(\d{4}-\d{2}-\d{2})\s+(\d{1,2}):(\d{2})/);return m?dm(m[1])+' '+h12(p2(m[2])+':'+m[3]):''};
 const opCorto=o=>o&&!/^Sin dato/.test(o)?o:'';
@@ -461,7 +464,7 @@ function tarjetaTurno(x){const rel=x.cap?x.m3/x.cap:0,c=nivel(rel),pend=x.r&&x.r
   return`<section class="card s4 tcard" style="border-top:4px solid ${colPl(x.p.n)}"><div class="th"><div><b>${esc(x.t.t)}</b><div class="note">${x.t.i?h12(x.t.i)+' a '+h12(x.t.f):x.r&&x.r.o==='Sheet'?'Sheet de Oscar':'Sin turno'}</div></div><span class="chip"><span class="dot" style="background:${colPl(x.p.n)}"></span>${esc(corto(x.p.n))}</span></div>
    ${x.r?`<div class="op">${opCorto(x.r.op)?'<b>'+esc(x.r.op)+'</b>':'<span class="note">Operador sin dato</span>'}${x.r.ts?`<span class="note">Corte registrado ${tsTxt(x.r.ts)}${x.r.n&&x.r.n!==x.r.op&&!/^Sheet/.test(x.r.n)?' por '+esc(String(x.r.n).split(' ')[0]):''}</span>`:pend?'<span class="note">Enviando…</span>':''}</div>`:
      `<span class="pill ${x.est==='falta'||x.est==='rep'?'bad':x.est==='curso'?'blue':'warn'}" style="align-self:flex-start">${x.est==='rep'?esc(x.p.est)+' · capacidad sin aprovechar':x.est==='falta'?'Falta el reporte':x.est==='curso'?'En curso':'Todavía no empieza'}</span>`}
-   ${x.r||x.est==='falta'||x.est==='rep'?`<div class="big num">${fmt(x.m3)} <span class="note" style="font-size:13px;font-weight:500">m³ de ${fmt(x.cap)}</span></div>
+   ${x.r||x.est==='falta'||x.est==='rep'?`<div class="big num">${fmt(x.m3)} <span class="note" style="font-size:13px;font-weight:500">${x.cap?'m³ de '+fmt(x.cap):'m³ · '+esc(x.p.est)+' (fuera de la meta)'}</span></div>
    <div class="bar"><i style="width:${Math.min(100,rel*100)}%;background:var(--${c})"></i></div>`:''}
    <div class="kv num"><div><b style="color:var(--${x.r||x.est==='falta'||x.est==='rep'?c:'muted'})">${x.cap&&(x.r||x.est==='falta'||x.est==='rep')?Math.round(rel*100)+'%':'–'}</b>De la capacidad instalada</div><div><b>${x.r&&x.h?fmt1(x.m3/x.h):'–'}</b>m³ por hora (${fmt1(x.h)} h)</div>
     <div><b style="${x.paro?'color:var(--bad)':''}">${x.paro?durTxt(x.paro):'0 min'}${x.abierto?' + en curso':''}</b>Paros</div><div><b>${x.p.mi?fmt(x.cub)+' cub.':'–'}</b>${x.p.mi?'Integral a tolva':'Criba: sin integral'}</div></div></section>`}
@@ -510,7 +513,8 @@ function renderRep(){
      </tbody></table></div></section>`:''}
     <section class="card s12"><h3>Paros del día</h3><p class="cap">${paros.length} registro${paros.length===1?'':'s'}</p>
      ${paros.length?`<div class="incg">${paros.map(x=>`<div class="inc"><div class="h"><b>${x.c?esc(x.c):'Causa por definir'}</b><span class="pill ${x.est==='Abierto'?'bad':x.tp==='Preventivo'?(x.c==='Preventivo excedido'?'warn':'blue'):'bad'}">${x.est==='Abierto'?'En curso':esc(tipoCorto(x.tp))}</span></div><p>${esc(corto(x.pl))} · ${esc(x.t)} · ${h12(x.i)} a ${x.fin?h12(x.fin):'…'}${x.m?' · <b>'+durTxt(x.m)+'</b>':''}${x.e?' · '+esc(x.e):''}</p>${x.tx||x.n?`<span class="note">${esc(x.tx)}${x.n&&!/^Sheet|^Automático/.test(x.n)?(x.tx?' · ':'')+esc(String(x.n).split(' ')[0]):''}</span>`:''}${can('paro')&&x.est==='Cerrado'&&x.o!=='Automático'&&!x.pend&&(can('todas')||x.f>=minFecha())?` <button class="lnk no-print" data-cerrar="${esc(x.id)}">Corregir</button>`:''}</div>`).join('')}</div>`:'<p class="note">Sin paros registrados.</p>'}</section>
-    <section class="card s12"><h3>Plantas</h3><p class="cap">${D.plantas.map(p=>`<span style="margin-right:16px;display:inline-block;margin-bottom:6px"><span class="sw3" style="background:${colPl(p.n)}"></span>${esc(p.n)} · ${esc(p.ub)} · ${p.cap} m³/h ${estPlanta(p)}</span>`).join('')}</p></section>
+    <section class="card s12"><h3>Plantas</h3><p class="cap">Estado en este momento${f!==D.hoy?' · y paros que tuvo el '+dmy(f):''}</p><div class="plst">${D.plantas.map(p=>{const pm=suma(D.paros.filter(x=>x.f===f&&x.pl===p.n&&(x.tp!=='Preventivo'||x.c==='Preventivo excedido')),'m');
+     return`<div><span class="sw3" style="background:${colPl(p.n)}"></span><b>${esc(p.n)}</b> <span class="note">${esc(p.ub)} · ${p.cap} m³/h</span> ${estPlanta(p)}${pm||D.paros.some(x=>x.f===f&&x.pl===p.n&&x.est==='Abierto')?` <span class="note">· paros del ${dm(f)}: <b style="color:var(--bad)">${durTxt(pm)}${D.paros.some(x=>x.f===f&&x.pl===p.n&&x.est==='Abierto')?' + en curso':''}</b></span>`:''}</div>`}).join('')}</div></section>
    </div></div>`;
   $('#dsel').onchange=e=>{repF=e.target.value;renderRep()};
   $('#dprev').onclick=()=>{repF=fechas[i+1];renderRep()};$('#dnext').onclick=()=>{repF=fechas[i-1];renderRep()};
