@@ -21,40 +21,33 @@
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const svg = s => 'url("data:image/svg+xml;utf8,' + encodeURIComponent(s) + '")';
 
-  /* ---------- Guirnalda: festón de pino grueso que cuelga en curvas, con un adorno (moño + 3 esferas) cada 360 px ---------- */
+  /* ---------- Guirnalda: cordón de pino casi recto sobre el borde del encabezado, con pocos adornos dispersos (azulejo de 360 px) ---------- */
   let AGUJAS = '', sem = 11; const rnd = () => (sem = (sem * 9301 + 49297) % 233280) / 233280;
   const VERDES = ['#183022', '#22402C', '#2E4B33', '#3A5E40', '#4C7752'];
-  const yC = x => 15 + 9 * Math.cos(2 * Math.PI * x / 360);          // curva: baja en los bordes, sube al centro (donde va el moño)
-  const pend = x => -9 * 2 * Math.PI / 360 * Math.sin(2 * Math.PI * x / 360);
-  for (let x = -4; x <= 364; x += 1.7) {
-    const y = yC(x), t = Math.atan(pend(x));
-    for (let k = 0; k < 4; k++) {
-      const an = t + (k < 2 ? -1 : 1) * (Math.PI / 2) * (0.35 + rnd() * 0.55) + (k % 2 ? 0.5 : -0.5) * rnd(), L = 7 + rnd() * 6;
-      AGUJAS += `<path d="M${x.toFixed(1)} ${y.toFixed(1)}l${(Math.cos(an) * L).toFixed(1)} ${(Math.sin(an) * L).toFixed(1)}" stroke="${VERDES[Math.floor(rnd() * 5)]}" stroke-width="${(1.3 + rnd() * 1).toFixed(1)}"/>`;
+  const yC = x => 13 + 1.6 * Math.sin(2 * Math.PI * x / 120);
+  for (let x = -3; x <= 363; x += 1.9) {
+    const y = yC(x);
+    for (let k = 0; k < 3; k++) {
+      const lado = k === 0 ? -1 : 1, an = (k === 2 ? 0 : lado * (0.55 + rnd() * 0.7)) + (rnd() - 0.5) * 0.9, L = 6.5 + rnd() * 5;
+      AGUJAS += `<path d="M${x.toFixed(1)} ${y.toFixed(1)}l${(Math.sin(an) * L * 0.7).toFixed(1)} ${(-Math.cos(an) * L * (k === 2 ? -1 : 1)).toFixed(1)}" stroke="${VERDES[Math.floor(rnd() * 5)]}" stroke-width="${(1.1 + rnd() * .8).toFixed(1)}"/>`;
     }
   }
-  const GUIR = svg(`<svg xmlns="http://www.w3.org/2000/svg" width="360" height="52" viewBox="0 0 360 52">
+  const GUIR = svg(`<svg xmlns="http://www.w3.org/2000/svg" width="360" height="38" viewBox="0 0 360 38">
 <defs>
 <radialGradient id="o" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#FBE3A6"/><stop offset=".45" stop-color="#D9A441"/><stop offset="1" stop-color="#7A4E0E"/></radialGradient>
 <radialGradient id="c" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#F6C9A0"/><stop offset=".45" stop-color="#B8662B"/><stop offset="1" stop-color="#5E2C0E"/></radialGradient>
 <radialGradient id="r" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#F2A3A0"/><stop offset=".5" stop-color="#A3192B"/><stop offset="1" stop-color="#4E0710"/></radialGradient>
 <radialGradient id="n" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#FFD2A1"/><stop offset=".5" stop-color="#D2691E"/><stop offset="1" stop-color="#6E2F06"/></radialGradient>
-<linearGradient id="m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C4243A"/><stop offset="1" stop-color="#7D0F1C"/></linearGradient>
 </defs>
-<path d="M-4 ${yC(-4).toFixed(1)} ${Array.from({length: 37}, (_, k) => 'L' + (k * 10) + ' ' + yC(k * 10).toFixed(1)).join(' ')} L364 ${yC(364).toFixed(1)}" stroke="#152A1C" stroke-width="5" fill="none" stroke-linecap="round"/>
+<path d="M-3 ${yC(-3).toFixed(1)} ${Array.from({length: 37}, (_, k) => 'L' + (k * 10) + ' ' + yC(k * 10).toFixed(1)).join(' ')} L363 ${yC(363).toFixed(1)}" stroke="#152A1C" stroke-width="3.5" fill="none" stroke-linecap="round"/>
 <g stroke-linecap="round" fill="none">${AGUJAS}</g>
-<g transform="translate(180 0)">
- <g><circle cx="-24" cy="12" r="2.4" fill="url(#r)"/><circle cx="-20" cy="15" r="2.2" fill="url(#r)"/><circle cx="-25" cy="17" r="2" fill="url(#r)"/>
-    <circle cx="24" cy="12" r="2.4" fill="url(#r)"/><circle cx="20" cy="15.5" r="2.2" fill="url(#r)"/><circle cx="25.5" cy="17" r="2" fill="url(#r)"/></g>
- <g transform="translate(-33 10) rotate(-28)"><ellipse cx="0" cy="6" rx="4.4" ry="7" fill="#6B4423"/><path d="M-3.8 2.5q3.8 2.2 7.6 0M-4.2 6q4.2 2.4 8.4 0M-3.8 9.5q3.8 2.2 7.6 0" stroke="#C2915E" stroke-width="1" fill="none"/></g>
- <line x1="-9" y1="12" x2="-9" y2="17" stroke="#7A4E0E" stroke-width=".9"/><circle cx="-9" cy="26" r="9" fill="url(#o)"/>
- <g fill="#FFF3D1" opacity=".8"><circle cx="-13" cy="22" r=".9"/><circle cx="-6" cy="29" r=".6"/><circle cx="-10" cy="31" r=".55"/><circle cx="-3" cy="23" r=".55"/><circle cx="-15" cy="27" r=".5"/><circle cx="-8" cy="20" r=".5"/></g>
- <line x1="10" y1="12" x2="10" y2="17" stroke="#5E2C0E" stroke-width=".9"/><circle cx="10" cy="24.5" r="7.2" fill="url(#c)"/><ellipse cx="7.6" cy="21.6" rx="2" ry="1.2" fill="#fff" opacity=".7"/>
- <line x1="1" y1="12" x2="1" y2="29" stroke="#6E2F06" stroke-width=".8"/><circle cx="1" cy="34" r="5" fill="url(#n)"/><ellipse cx="-.4" cy="32.2" rx="1.4" ry=".8" fill="#fff" opacity=".65"/>
- <path d="M-2 8 C-14 -2 -22 4 -16 10 C-12 13 -6 11 -2 8 Z" fill="url(#m)"/><path d="M2 8 C14 -2 22 4 16 10 C12 13 6 11 2 8 Z" fill="url(#m)"/>
- <path d="M-2 9 L-9 22 L-5 20 L-3 23 Z" fill="#8E1424"/><path d="M2 9 L9 21 L5 19.5 L3 22.5 Z" fill="#8E1424"/>
- <rect x="-3.4" y="5" width="6.8" height="7" rx="2.4" fill="#A3192B"/><path d="M-12 4 C-8 3 -5 5 -3 7" stroke="#E8505F" stroke-width="1" fill="none" opacity=".5"/>
-</g>
+<line x1="34" y1="14" x2="34" y2="17" stroke="#7A4E0E" stroke-width=".8"/><circle cx="34" cy="24" r="7.5" fill="url(#o)"/>
+<g fill="#FFF3D1" opacity=".75"><circle cx="31" cy="21" r=".8"/><circle cx="37" cy="26" r=".55"/><circle cx="33" cy="28" r=".5"/><circle cx="38" cy="21.5" r=".5"/></g>
+<g><circle cx="102" cy="17" r="2.2" fill="url(#r)"/><circle cx="106.5" cy="16" r="2" fill="url(#r)"/><circle cx="104.5" cy="20" r="2.1" fill="url(#r)"/></g>
+<line x1="158" y1="14" x2="158" y2="16" stroke="#5E2C0E" stroke-width=".8"/><circle cx="158" cy="21.5" r="5.5" fill="url(#c)"/><ellipse cx="156.3" cy="19.4" rx="1.5" ry=".9" fill="#fff" opacity=".7"/>
+<g transform="translate(222 13)"><ellipse cx="0" cy="7" rx="4" ry="6.3" fill="#6B4423"/><path d="M-3.4 3.5q3.4 2 6.8 0M-3.8 7q3.8 2.2 7.6 0M-3.4 10.5q3.4 2 6.8 0" stroke="#C2915E" stroke-width="1" fill="none"/></g>
+<line x1="290" y1="14" x2="290" y2="16" stroke="#6E2F06" stroke-width=".8"/><circle cx="290" cy="22.5" r="6.4" fill="url(#n)"/><ellipse cx="288" cy="20" rx="1.7" ry="1" fill="#fff" opacity=".65"/>
+<g><circle cx="332" cy="16.5" r="1.9" fill="url(#r)"/><circle cx="335.5" cy="18" r="1.7" fill="url(#r)"/></g>
 </svg>`);
 
   /* ---------- Gorro de Santa ---------- */
@@ -68,9 +61,9 @@
 </svg>`);
 
   const css = `
-.dcn-guirnalda{position:absolute;left:0;right:0;bottom:-42px;height:52px;background:${GUIR} repeat-x center top/360px 52px;pointer-events:none;z-index:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.25))}
+.dcn-guirnalda{position:absolute;left:0;right:0;bottom:-24px;height:38px;background:${GUIR} repeat-x left top/360px 38px;pointer-events:none;z-index:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.25))}
 .top .ini,.prox-dlg .av{position:relative;overflow:visible}
-.top .ini::before{content:"";position:absolute;width:34px;height:28px;left:-9px;top:-17px;background:${GORRO} no-repeat center/contain;transform:rotate(-16deg);pointer-events:none}
+.top .ini::before{content:"";position:absolute;width:32px;height:26px;left:50%;top:-15px;background:${GORRO} no-repeat center/contain;transform:translateX(-46%) rotate(-8deg);transform-origin:50% 100%;pointer-events:none}
 .prox-dlg .av::before{content:"";position:absolute;width:44%;height:36%;left:30%;top:-15%;background:${GORRO} no-repeat center/contain;transform:rotate(-10deg);pointer-events:none;z-index:2}
 .prog .fill,.tprog .mbar>i{background-image:repeating-linear-gradient(-45deg,#B3122E 0 9px,#FBF5EA 9px 18px)!important;background-color:#B3122E!important;background-size:25.46px 25.46px;box-shadow:inset 0 2px 3px rgba(255,255,255,.45),inset 0 -2px 3px rgba(0,0,0,.18)}
 @keyframes dcnCaramelo{to{background-position:25.46px 0}}
