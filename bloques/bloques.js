@@ -36,7 +36,7 @@ const TURNOS={A:{ini:'06:00',fin:'14:00',lbl:'Turno A · 6:00 am a 2:00 pm'},B:{
 const DEMO=!!window.DEMO;
 const DANO='Daño / avería',DANO_MOT=[['Dañado en la máquina','Se quebró o deformó en la prensa, el paletizador o el volteador'],['Caído en el traslado','Se cayó con el montacargas, la multiforca o en el patio'],['Otra avería','Cualquier otro daño durante la producción']];
 const esDes=r=>r.clase==='Desecho'||r.clase===DANO,esNC=t=>t==='nc'||t==='descarte';
-const ROLES={DEMO:{nom:'Demostración',perm:['prod','corte','paro','alerta','cons','nc','rep','dash','aviso']},LIDER:{nom:'Líder de grupo',perm:['prod','corte','paro','alerta','cons']},CALIDAD:{nom:'Control de calidad',perm:['nc','descarte']},ALMACEN:{nom:'Almacén',perm:['mpin']},MANTENIMIENTO:{nom:'Mantenimiento',perm:['paro','alerta','cierre']},SUPERVISOR:{nom:'Supervisión',perm:['rep','dash','bd','aviso']},GERENCIA:{nom:'Gerencia',perm:['rep','dash','aviso']},VISOR:{nom:'Consulta',perm:['rep','dash']},ADMIN:{nom:'Administrador',perm:['prod','corte','paro','alerta','cons','nc','rep','dash','bd','usr','aviso','costos','param','cierre','mpin']}};
+const ROLES={DEMO:{nom:'Demostración',perm:['prod','corte','paro','alerta','cons','nc','rep','dash','aviso']},LIDER:{nom:'Líder de grupo',perm:['prod','corte','paro','alerta','cons']},CALIDAD:{nom:'Control de calidad',perm:['nc','descarte']},ALMACEN:{nom:'Almacén',perm:['mpin']},MANTENIMIENTO:{nom:'Mantenimiento',perm:['paro','alerta','cierre','programa']},SUPERVISOR:{nom:'Supervisión',perm:['rep','dash','bd','aviso']},GERENCIA:{nom:'Gerencia',perm:['rep','dash','aviso']},VISOR:{nom:'Consulta',perm:['rep','dash']},ADMIN:{nom:'Administrador',perm:['prod','corte','paro','alerta','cons','nc','rep','dash','bd','usr','aviso','costos','param','cierre','mpin','programa']}};
 const LS=DEMO?'dc_bloques_demo_registros':'dc_bloques_registros_v2', SS=DEMO?'dc_bloques_demo_sesion':'dc_bloques_sesion_v2', TAB='dc_bloques_tab';
 let LOCAL=store.get(LS)||{produccion:[],cortes:[],noconf:[],paros:[],alertas:[],consumos:[]};if(!LOCAL.alertas)LOCAL.alertas=[];
 const THM='dc_bloques_tema';
@@ -96,7 +96,8 @@ function turnoSugerido(){const h=new Date().getHours();return h>=6&&h<14?'A':h>=
 function habil(dISO){const d=new Date(dISO+'T12:00');return d.getDay()!==0&&!SEED.feriados[dISO]}
 function diasMes(ym){const [y,m]=ym.split('-').map(Number);const n=new Date(y,m,0).getDate();return Array.from({length:n},(_,i)=>ym+'-'+pad(i+1))}
 
-const ICON={
+const ICON={cal:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3v3H8z"/></svg>',
+programa:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M9 15l2 2 4-4"/></svg>',
  prod:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="8" height="6" rx="1"/><rect x="13" y="4" width="8" height="6" rx="1"/><rect x="8" y="14" width="8" height="6" rx="1"/><path d="M3 20h3M18 20h3"/></svg>',
  corte:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>',
  nc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/><path d="M9 10l6 6M15 10l-6 6"/></svg>',
@@ -246,7 +247,7 @@ function render(){
   if(ONLINE&&sinBloques()){inicioSinBloques();return}
   const r=ROLES[S.rol];const team=S.equipo?EQ[S.equipo].nombre:(S.cargo||r.nom);
   const tabs=[];
-  if(r.perm.some(p=>['prod','corte','paro','nc'].includes(p))||can('descarte')||can('mpin'))tabs.push(['registro','Registro']);
+  if(r.perm.some(p=>['prod','corte','paro','nc'].includes(p))||can('descarte')||can('mpin')||can('programa'))tabs.push(['registro','Registro']);
   else if(can('cierre'))tabs.push(['cierre','Cierre de paros']);
   if(can('rep'))tabs.push(['rep','Reporte del día']);
   if(can('dash'))tabs.push(['dash','Dashboard']);
@@ -325,9 +326,10 @@ function renderRegistro(){
   if(view==='done')return renderDone();
   if(view==='cierre')return renderCierre(false);
   if(view==='mpin')return renderEntradaMP();
+  if(view==='programa')return renderProgramados();
   const m=$('#main');const eq=S.equipo?EQ[S.equipo]:null;
   const h=new Date().getHours();const sal=h<12?'Buenos días':h<19?'Buenas tardes':'Buenas noches';
-  const tiles=[['prod','t1','Reporte de producción','Al terminar el turno: ciclos, unidades y foto del tablero'],['corte','t2','Hacer corte','Muestreo durante el turno para medir el rendimiento'],['paro','t4','Reportar paro','Paros por fallas, energía, materiales o personal'],['cons','t5','Reportar consumo','Materiales usados en el turno: cemento, arenas, grava, aditivo y agua'],['nc','t3','Producto no conforme','Producto de segunda o desecho (Control de calidad)'],['descarte','t3','Descarte por daño','Unidades que se dañan en la máquina o se caen en el traslado'],['cierre','t6','Cierre de paros','Contexto y solución de los paros terminados'],['mpin','t5','Ingreso de materia prima','Cemento, aditivo, arenas y grava que entran a la planta (guía de remisión)']].filter(t=>can(t[0])&&(t[0]!=='cierre'||ROLES[S.rol].perm.includes('paro')));
+  const tiles=[['prod','t1','Reporte de producción','Al terminar el turno: ciclos, unidades y foto del tablero'],['corte','t2','Hacer corte','Muestreo durante el turno para medir el rendimiento'],['paro','t4','Reportar paro','Paros por fallas, energía, materiales o personal'],['cons','t5','Reportar consumo','Materiales usados en el turno: cemento, arenas, grava, aditivo y agua'],['nc','t3','Producto no conforme','Producto de segunda o desecho (Control de calidad)'],['descarte','t3','Descarte por daño','Unidades que se dañan en la máquina o se caen en el traslado'],['cierre','t6','Cierre de paros','Contexto y solución de los paros terminados'],['mpin','t5','Ingreso de materia prima','Cemento, aditivo, arenas y grava que entran a la planta (guía de remisión)'],['programa','t7','Paro programado','Mantenimiento presupuestado: inicio, fin y cierre del paro de la planta']].filter(t=>can(t[0])&&(t[0]!=='cierre'||ROLES[S.rol].perm.includes('paro')));
   const nPend=can('cierre')?pendCierre().length:0;
   const tileB=t=>`<button class="tile ${t[1]}" data-f="${t[0]}"><div class="ic">${ICON[t[0]]||ICON.nc}</div><div><b>${t[2]}</b><span>${t[3]}</span></div>${t[0]==='cierre'&&nPend?`<span class="badge" aria-label="${nPend} pendientes">${nPend}</span>`:''}</button>`;
   const conSos=can('alerta')&&(!!S.equipo||S.rol==='MANTENIMIENTO');
@@ -355,7 +357,7 @@ function renderRegistro(){
   }
   m.innerHTML=`<div class="col"><div class="hello"><h2>${sal}, ${esc(S.nombre.split(' ')[0])}</h2>
    <p>${eq?`${esc(eq.nombre)} · Turno asignado: ${TURNOS[eq.turno].lbl}`:esc(ROLES[S.rol].nom)} · ${dmy(todayISO())}</p></div>${body}</div>`;
-  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{if(b.dataset.f==='mpin'){empF={};view='mpin';render();return}if(b.dataset.f==='cierre'){cierreSel=null;cierreTab='pend';view='cierre';render();return}if(b.dataset.f==='prod'&&necesitaVentana()){const t=EQ[S.equipo].turno,f=fechaJornada(t);if(!prodPermitida(f,t)){modalSolicitud(f,t);return}}form={tipo:b.dataset.f,v:{}};view='form';render()});
+  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{if(b.dataset.f==='mpin'){empF={};view='mpin';render();return}if(b.dataset.f==='programa'){view='programa';render();return}if(b.dataset.f==='cierre'){cierreSel=null;cierreTab='pend';view='cierre';render();return}if(b.dataset.f==='prod'&&necesitaVentana()){const t=EQ[S.equipo].turno,f=fechaJornada(t);if(!prodPermitida(f,t)){modalSolicitud(f,t);return}}form={tipo:b.dataset.f,v:{}};view='form';render()});
   document.querySelectorAll('[data-hs]').forEach(b=>b.onclick=()=>{homeSel=b.dataset.hs;renderRegistro()});
   if($('#sos'))$('#sos').onclick=confirmarAviso;
   pintarAlertas();
@@ -782,7 +784,7 @@ function renderRep(){
     if(t==='C'&&ayer&&repDia===fechaJornada('C')&&h<6)return ['blue','En curso · sin cortes todavía'];return ['warn','Sin reporte de cierre']};
   const parado=t=>{const pr=prolActivo();if(pr){const st={A:6,B:14,C:22}[t],p0=repDia.split('-').map(Number),s0=new Date(p0[0],p0[1]-1,p0[2],st),s1=new Date(s0.getTime()+8*3600e3);if(s0<new Date()&&s1>new Date(pr.registro.replace(' ','T')))return pr}
     return (DB.alertas||[]).filter(a=>a.turno===t&&a.estado!=='Resuelta'&&!a.reanudo&&msDesde(a.registro)<12*3600e3&&fechaTurnoAl(a)===repDia).sort((a,b)=>a.registro.localeCompare(b.registro)).pop()};
-  const pilParo=a=>`<span class="pill parado" style="align-self:flex-start"><i></i>PARADO desde ${a.prol?desdeTxt(a.registro):a.registro.slice(11)} · ${hace(a.registro)}</span>${a.prol&&a.desc?`<span class="note" style="font-size:12px;margin-top:-4px">${esc(a.desc)}</span>`:''}`;
+  const pilParo=a=>esProg(a)?`<span class="pill prog" style="align-self:flex-start">${ICON.cal}PARO PROGRAMADO desde ${cuandoTxt(a.registro)}${finTxt(a)}</span>${a.desc?`<span class="note" style="font-size:12px;margin-top:-4px">${esc(a.desc)}</span>`:''}`:`<span class="pill parado" style="align-self:flex-start"><i></i>PARADO desde ${a.prol?desdeTxt(a.registro):a.registro.slice(11)} · ${hace(a.registro)}</span>${a.prol&&a.desc?`<span class="note" style="font-size:12px;margin-top:-4px">${esc(a.desc)}</span>`:''}`;
   /* Producto(s) del turno: discreto, bajo el encabezado. Si hubo cambio de producto se muestran en orden con sus unidades. */
   const prodTurno=(R,lc)=>{const L=[];R.slice().sort((a,b)=>a.registro.localeCompare(b.registro)).forEach(r=>{const o=L.find(x=>x.p===r.producto);if(o)o.u+=r.unidades;else L.push({p:r.producto,u:r.unidades})});
     if(!L.length&&lc&&lc.producto)L.push({p:lc.producto,u:null});if(!L.length)return '';
@@ -803,7 +805,7 @@ function renderRep(){
    <div class="dnav"><button id="dprev" ${prev?'':'disabled'} aria-label="Día anterior">‹</button><select id="dsel" aria-label="Fecha del reporte">${dias.slice().reverse().map(d=>`<option value="${d}" ${d===repDia?'selected':''}>${['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'][new Date(d+'T12:00').getDay()]} ${dmy(d)}</option>`).join('')}</select><button id="dnext" ${next?'':'disabled'} aria-label="Día siguiente">›</button>
     <span style="margin-left:auto;display:flex;gap:8px">${can('bd')?'<button class="btn small ghost" id="xlsd">Descargar Excel del día</button>':''}</span></div>
    <div class="grid">
-    <section class="card s12 kc" style="border-top-color:var(--${col})"><div class="kt" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><h3>Producción del día · ${dmy(repDia)}</h3><span style="display:flex;gap:6px;flex-wrap:wrap">${['A','B','C'].filter(t=>!P.some(r=>r.turno===t)&&parado(t)).map(t=>`<span class="pill parado"><i></i>Turno ${t} PARADO</span>`).join('')}${vivos.length?`<span class="pill blue">En curso · Turno ${vivos.join(' y ')} al último corte</span>`:''}<span class="pill ${col==='ok'?'ok':col==='blue'?'blue':col==='warn'?'warn':'bad'}">${pct(pd)} de la meta diaria</span></span></div>
+    <section class="card s12 kc" style="border-top-color:var(--${col})"><div class="kt" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><h3>Producción del día · ${dmy(repDia)}</h3><span style="display:flex;gap:6px;flex-wrap:wrap">${['A','B','C'].filter(t=>!P.some(r=>r.turno===t)&&parado(t)).map(t=>esProg(parado(t))?`<span class="pill prog">${ICON.cal}Turno ${t} · paro programado</span>`:`<span class="pill parado"><i></i>Turno ${t} PARADO</span>`).join('')}${vivos.length?`<span class="pill blue">En curso · Turno ${vivos.join(' y ')} al último corte</span>`:''}<span class="pill ${col==='ok'?'ok':col==='blue'?'blue':col==='warn'?'warn':'bad'}">${pct(pd)} de la meta diaria</span></span></div>
      <div style="display:flex;flex-wrap:wrap;gap:12px 32px;align-items:flex-end;margin-top:8px">
       <div><div class="num" style="font-size:44px;font-weight:800;line-height:1">${fmt(tot)}</div><span class="note">de ${fmt(metaDia)} · equivalente Bloque 6"</span></div>
       <div class="tile-k"><span class="v num" style="font-size:22px">${fmt(real)}</span><span class="l">Unidades producidas</span></div>
@@ -831,14 +833,18 @@ document.addEventListener('click',e=>{document.querySelectorAll('details.info[op
 const ALVISTOS=new Set();let alPrimera=true;
 const msDesde=reg=>Date.now()-new Date(reg.replace(' ','T'));
 const fechaTurnoAl=a=>{const f=a.registro.slice(0,10);if(a.turno==='C'&&a.registro.slice(11)<'12:00'){const d=new Date(f+'T12:00');d.setDate(d.getDate()-1);return iso(d)}return f};
-const prolActivo=()=>(DB.alertas||[]).filter(a=>a.prol&&a.estado!=='Resuelta'&&!a.reanudo).sort((a,b)=>a.registro.localeCompare(b.registro))[0];
+const prolActivo=()=>(DB.alertas||[]).filter(a=>a.prol&&a.estado!=='Resuelta'&&a.estado!=='Cancelada'&&!a.reanudo&&a.registro<=stamp()&&!(a.fin&&a.fin<=stamp())).sort((a,b)=>a.registro.localeCompare(b.registro))[0];
+const esProg=a=>!!a&&a.tipo==='Programado';
+const amTxt=hm=>{const [h,m]=hm.split(':').map(Number);return (h%12||12)+':'+String(m).padStart(2,'0')+(h<12?' am':' pm')};
+const cuandoTxt=ts=>{if(!ts)return '';const d=new Date(ts.slice(0,10)+'T12:00');return ts.slice(0,10)===todayISO()?'las '+amTxt(ts.slice(11)):`el ${DIAS[d.getDay()]} ${dmy(ts.slice(0,10)).slice(0,5)} a las ${amTxt(ts.slice(11))}`};
+const finTxt=a=>a&&a.fin?` hasta ${cuandoTxt(a.fin)}`:'';
 const DIAS=['dom','lun','mar','mié','jue','vie','sáb'];
 const desdeTxt=reg=>{const d=new Date(reg.replace(' ','T'));return reg.slice(0,10)===todayISO()?reg.slice(11):`${DIAS[d.getDay()]} ${dmy(reg.slice(0,10)).slice(0,5)} ${reg.slice(11)}`};
 function paroActivo(eq,turno){const pr=prolActivo();if(pr)return pr;return (DB.alertas||[]).filter(a=>a.equipo===eq&&a.estado!=='Resuelta'&&!a.reanudo&&msDesde(a.registro)<12*3600e3&&(!turno||a.turno===turno)).sort((a,b)=>a.registro.localeCompare(b.registro)).pop()}
 function hace(reg){const d=new Date(reg.replace(' ','T'));const m=Math.max(0,Math.round((Date.now()-d)/60000));return m<1?'hace un momento':m<60?`hace ${m} min`:m<1440?`hace ${Math.floor(m/60)} h ${m%60} min`:`hace ${Math.floor(m/1440)} d ${Math.floor(m%1440/60)} h`}
 function confirmarAviso(){const md=$('#modal');const mio=paroActivo(S.equipo);
   if(mio){md.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT"><div class="ic" style="background:var(--ok-bg);color:var(--ok)">${ICON.check.replace('width="52" height="52"','width="34" height="34"')}</div><h2 id="dlgT">¿Ya arrancó la producción?</h2>
-   <p>${mio.prol?`La planta está marcada como <b>parada</b> desde el ${desdeTxt(mio.registro)}. Si la máquina ya está lista, toque «Sí, ya arrancamos»: el paro de este turno se registra solo hasta ahora.`:`Su grupo está marcado como <b>parado</b> desde las ${mio.registro.slice(11)}. Si ya se resolvió, puede quitar el aviso o reportar el paro completo ahora.`}</p>
+   <p>${esProg(mio)?`La planta está en <b>paro programado</b> desde ${cuandoTxt(mio.registro)}${finTxt(mio)}. Si ya terminó el mantenimiento y arrancaron, toque «Sí, ya arrancamos»: el paro se cierra a esta hora.`:mio.prol?`La planta está marcada como <b>parada</b> desde el ${desdeTxt(mio.registro)}. Si la máquina ya está lista, toque «Sí, ya arrancamos»: el paro de este turno se registra solo hasta ahora.`:`Su grupo está marcado como <b>parado</b> desde las ${mio.registro.slice(11)}. Si ya se resolvió, puede quitar el aviso o reportar el paro completo ahora.`}</p>
    <button class="btn danger" id="alFin" style="background:var(--ok)">Sí, ya arrancamos</button>${mio.prol?'':'<button class="btn ghost" id="alRep">Reportar el paro ahora</button>'}<button class="btn ghost" id="alNo" style="margin-top:8px">Cancelar</button></div>`;
     md.hidden=false;md.onclick=e=>{if(e.target===md)md.hidden=true};$('#alNo').onclick=()=>md.hidden=true;
     if($('#alRep'))$('#alRep').onclick=()=>{md.hidden=true;form={tipo:'paro',v:{},alerta:mio};view='form';render()};
@@ -870,7 +876,7 @@ function sonarAviso(){try{navigator.vibrate&&navigator.vibrate([300,120,300,120,
   try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const c=new A();[0,.28,.56].forEach(t=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=880;o.connect(g);g.connect(c.destination);g.gain.setValueAtTime(.0001,c.currentTime+t);g.gain.exponentialRampToValueAtTime(.25,c.currentTime+t+.02);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+t+.22);o.start(c.currentTime+t);o.stop(c.currentTime+t+.24)})}catch(e){}}
 function pintarAlertas(){if(!S)return;const L=DB.alertas||[];
   const box=$('#alertas');
-  if(box&&can('aviso')){const act=L.filter(a=>a.estado==='Activa'&&msDesde(a.registro)<12*3600e3).sort((a,b)=>b.registro.localeCompare(a.registro));
+  if(box&&can('aviso')){const act=L.filter(a=>a.estado==='Activa'&&!esProg(a)&&msDesde(a.registro)<12*3600e3&&a.registro<=stamp()).sort((a,b)=>b.registro.localeCompare(a.registro));
     const nuevos=act.filter(a=>!ALVISTOS.has(a.id));act.forEach(a=>ALVISTOS.add(a.id));
     if(nuevos.length&&!alPrimera){sonarAviso();toast(`Aviso de paro: ${EQ[nuevos[0].equipo]?.nombre||''} necesita apoyo.`)}
     box.innerHTML=act.length?`<div class="alertbar" role="alert"><div class="in wrap">${act.map(a=>`<div class="al">${ICON.paro}<span><b>${EQ[a.equipo]?.nombre||a.equipo} · Turno ${a.turno}</b> avisó que tiene un paro a las ${a.registro.slice(11)} (${hace(a.registro)}). Necesita apoyo o que alguien revise qué pasa.</span><button data-at="${a.id}">Ya lo estamos atendiendo</button></div>`).join('')}</div></div>`:'';
@@ -879,10 +885,58 @@ function pintarAlertas(){if(!S)return;const L=DB.alertas||[];
   alPrimera=false;pintarSolicitudes();
   const st=$('#alstate');if(st&&S.equipo){const act=paroActivo(S.equipo);const ult=L.filter(a=>a.equipo===S.equipo&&msDesde(a.registro)<12*3600e3).sort((a,b)=>a.registro.localeCompare(b.registro)).pop();
     const sb=$('#sos');if(sb){sb.classList.toggle('on',!!act);sb.setAttribute('aria-label',act?'Avisar que ya arrancó la producción':'Avisar a jefes y gerencia que hay un paro')}
-    st.innerHTML=act&&act.prol?`<div class="alstate on">${ICON.reloj.replace('<svg','<svg width="18" height="18"')}<span>La planta está <b>PARADA</b> desde el ${desdeTxt(act.registro)} (${hace(act.registro).replace('hace ','')})${act.desc?': '+esc(act.desc.replace(/\.\s*$/,'')):''}. Cuando la máquina esté lista, toque «Ya arrancamos».</span><button class="btn ghost" id="alstB">Ya arrancamos</button></div>`
+    st.innerHTML=esProg(act)?`<div class="alstate prog">${ICON.cal}<span>La planta está en <b>PARO PROGRAMADO</b> desde ${cuandoTxt(act.registro)}${finTxt(act)}${act.desc?': '+esc(act.desc.replace(/\.\s*$/,'')):''}. No hay que reportar producción, consumo ni paros: se registra solo.</span></div>`
+      :act&&act.prol?`<div class="alstate on">${ICON.reloj.replace('<svg','<svg width="18" height="18"')}<span>La planta está <b>PARADA</b> desde el ${desdeTxt(act.registro)} (${hace(act.registro).replace('hace ','')})${act.desc?': '+esc(act.desc.replace(/\.\s*$/,'')):''}. Cuando la máquina esté lista, toque «Ya arrancamos».</span><button class="btn ghost" id="alstB">Ya arrancamos</button></div>`
       :act?`<div class="alstate on">${ICON.reloj.replace('<svg','<svg width="18" height="18"')}<span>Su turno aparece como <b>PARADO</b> desde las ${act.registro.slice(11)}. ${act.estado==='Atendida'?'Lo está atendiendo '+esc((act.atendidaPor||'jefatura').split(' ')[0])+'.':'Esperando que jefatura lo atienda.'}</span><button class="btn ghost" id="alstB">Ya arrancamos</button></div>`
       :ult&&ult.estado==='Resuelta'?`<div class="alstate done">${ICON.check.replace('width="52" height="52"','width="18" height="18"')}<span>Producción reanudada${ult.reanudo?' a las '+esc(ult.reanudo):''}. ${PAROREP(ult)?'Paro reportado.':'Recuerde reportar el paro en «Reportar paro».'}</span></div>`:'';
     if($('#alstB'))$('#alstB').onclick=confirmarAviso}}
+/* ===================== Paros programados (mantenimiento presupuestado) =====================
+   Jefa de planta y mantenimiento (permiso «programa»). Se guardan en Alertas con Tipo = Programado. */
+let progF={};
+const tsOf=(d,h)=>d&&/^\d{2}:\d{2}$/.test(h||'')?d+' '+h:'';
+const estProg=a=>a.estado==='Resuelta'?['ok','Terminado'+(a.reanudo?' · '+amTxt(a.reanudo):'')]:a.registro>stamp()?['blue','Programado · todavía no empieza']:['prog','En curso'];
+function renderProgramados(){const m=$('#main'),ahora=stamp();
+  const L=(DB.alertas||[]).filter(esProg).sort((a,b)=>b.registro.localeCompare(a.registro));
+  const vig=L.filter(a=>a.estado!=='Resuelta'),hist=L.filter(a=>a.estado==='Resuelta').slice(0,5);
+  const card=a=>{const [c,t]=estProg(a),empezo=a.registro<=ahora;return `<div class="pgitem"><div class="cph"><b>${esc(a.desc||'Paro programado')}</b><span class="pill ${c}">${t}</span></div>
+    <p class="note" style="margin:4px 0 0">Desde ${cuandoTxt(a.registro)} · ${a.fin?'hasta '+cuandoTxt(a.fin):'<b>sin hora de fin</b>'}${a.atendidaPor?' · registró '+esc(a.atendidaPor.split(' ')[0]):''}</p>
+    ${a.estado!=='Resuelta'?`<div class="pgbtns"><button class="btn small primary" data-pfin="${a.id}">${empezo?'Terminar paro':a.fin?'Cambiar hora de fin':'Poner hora de fin'}</button>${empezo&&a.fin?`<button class="btn small ghost" data-pfin="${a.id}" data-cambia="1">Cambiar hora de fin</button>`:''}${!empezo?`<button class="btn small ghost" data-pcan="${a.id}">Cancelar</button>`:''}</div>`:''}</div>`};
+  const hoy=todayISO(),hh=nowHM();
+  m.innerHTML=`<div class="col"><div class="formhead"><button id="back" aria-label="Volver">←</button><div><h2>Paro programado</h2><p>Mantenimiento presupuestado de la planta</p></div></div>
+   ${vig.length?`<h3 class="pgh">Vigentes</h3>${vig.map(card).join('')}`:''}
+   <form id="pgf" novalidate class="${vig.length?'pgnew':''}">${vig.length?'<h3 class="pgh">Programar otro paro</h3>':''}
+    <div class="field" data-k="desc"><label for="pgDesc">¿Qué mantenimiento se hará?</label><textarea class="in-ctl" id="pgDesc" placeholder="Ej. Mantenimiento preventivo de la bloquera: cambio de rodamientos de la mesa vibratoria">${esc(progF.desc||'')}</textarea></div>
+    <div class="row2"><div class="field" data-k="ini"><label for="pgD0">Fecha de inicio</label><input class="in-ctl" type="date" id="pgD0" value="${progF.d0||hoy}"></div><div class="field" data-k="ini"><span class="lbl">Hora de inicio</span>${hora12('pgH0',progF.h0||hh)}</div></div>
+    <div class="field" data-k="tfin"><span class="lbl">¿Ya sabe cuándo termina?</span><div class="choice-grid" id="pgTF"><button type="button" class="choice" data-v="no" aria-pressed="${!progF.conFin}">Todavía no<small>Queda en paro hasta que lo termine aquí</small></button><button type="button" class="choice" data-v="si" aria-pressed="${!!progF.conFin}">Sí<small>Se cierra solo a esa hora</small></button></div></div>
+    <div class="row2" id="pgFinBox" ${progF.conFin?'':'hidden'}><div class="field" data-k="fin"><label for="pgD1">Fecha de fin</label><input class="in-ctl" type="date" id="pgD1" value="${progF.d1||hoy}"></div><div class="field" data-k="fin"><span class="lbl">Hora de fin</span>${hora12('pgH1',progF.h1||'')}</div></div>
+    <p class="note" style="margin:-4px 0 14px">Mientras dure, la planta aparece en <b>paro programado</b> (no como paro en curso) y, al terminar cada turno, el paro se registra solo con la categoría «Mantenimiento / limpieza». Los líderes no tienen que reportar nada.</p>
+    <button class="btn primary" type="submit" id="pgSend">Guardar paro programado</button></form>
+   ${hist.length?`<div class="recent" style="margin-top:22px"><h3>Últimos terminados</h3>${hist.map(card).join('')}</div>`:''}</div>`;
+  const keep=()=>{progF.desc=$('#pgDesc').value;progF.d0=$('#pgD0').value;progF.h0=$('#pgH0').value;progF.d1=$('#pgD1').value;progF.h1=$('#pgH1').value};
+  $('#back').onclick=()=>{progF={};view='home';render()};
+  $('#pgTF').onclick=e=>{const b=e.target.closest('.choice');if(!b)return;progF.conFin=b.dataset.v==='si';$('#pgTF').querySelectorAll('.choice').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#pgFinBox').hidden=!progF.conFin};
+  const llamar=async(accion,datos,btn,ok)=>{if(!ONLINE){toast('Disponible solo con conexión al servidor.');return}
+    const t=btn.textContent;btn.disabled=true;btn.textContent='Guardando…';
+    try{const j=await api(accion,datos);if(!j.ok)throw new Error(j.error||'No se pudo guardar');DB.alertas=j.alertas;toast(ok);return true}
+    catch(e){if(e.message!=='sesion')toast(e.message==='red'?'Sin conexión. Intente de nuevo.':e.message);return false}
+    finally{btn.disabled=false;btn.textContent=t}};
+  $('#pgf').onsubmit=async e=>{e.preventDefault();keep();document.querySelectorAll('#pgf .field.err').forEach(f=>{f.classList.remove('err');f.querySelector('.errmsg')?.remove()});
+    const ini=tsOf(progF.d0,progF.h0),fin=progF.conFin?tsOf(progF.d1,progF.h1):'',bad=[];
+    if(progF.desc.trim().length<5)bad.push(['desc','Describa el mantenimiento.']);if(!ini)bad.push(['ini','Escriba la fecha y la hora de inicio.']);
+    if(progF.conFin&&!fin)bad.push(['fin','Escriba la fecha y la hora de fin, o elija «Todavía no».']);else if(fin&&fin<=ini)bad.push(['fin','El fin debe ser después del inicio.']);
+    if(bad.length){bad.forEach(([k,msg])=>{const f=document.querySelector(`#pgf [data-k="${k}"]`);if(f&&!f.classList.contains('err')){f.classList.add('err');f.insertAdjacentHTML('beforeend',`<span class="errmsg">${msg}</span>`)}});toast('Faltan datos. Revise los campos marcados en rojo.');return}
+    if(await llamar('paroProg',{rec:{ini,fin,desc:progF.desc.trim()}},$('#pgSend'),'Paro programado guardado. Ya aparece en la planta.')){progF={};renderProgramados()}};
+  m.querySelectorAll('[data-pcan]').forEach(b=>b.onclick=async()=>{if(await llamar('cancelProg',{id:b.dataset.pcan},b,'Paro programado cancelado.'))renderProgramados()});
+  m.querySelectorAll('[data-pfin]').forEach(b=>b.onclick=()=>{const a=L.find(x=>x.id===b.dataset.pfin),empezo=a.registro<=stamp(),ahoraFin=empezo&&!b.dataset.cambia;const md=$('#modal');
+    md.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="pfT" style="text-align:left"><h2 id="pfT" style="text-align:center">${ahoraFin?'Terminar paro programado':'Hora de fin del paro'}</h2>
+     <p style="text-align:center">${esc(a.desc||'')}<br><span class="note">Inició ${cuandoTxt(a.registro)}</span></p>
+     <div class="row2"><div class="field"><label for="pfD">Fecha</label><input class="in-ctl" type="date" id="pfD" value="${ahoraFin?todayISO():(a.fin||'').slice(0,10)||todayISO()}"></div><div class="field"><span class="lbl">Hora</span>${hora12('pfH',ahoraFin?nowHM():(a.fin||'').slice(11))}</div></div>
+     <p class="note">${ahoraFin?'Use la hora en que la planta arrancó. El paro de este turno se registra solo hasta esa hora.':'Si la hora ya pasó, el paro se cierra de una vez; si es futura, se cerrará solo a esa hora.'}</p>
+     <button class="btn primary" id="pfOk">${ahoraFin?'Terminar paro':'Guardar hora de fin'}</button><button class="btn ghost" id="pfNo" style="margin-top:8px">Cancelar</button></div>`;
+    md.hidden=false;md.onclick=e=>{if(e.target===md)md.hidden=true};$('#pfNo').onclick=()=>md.hidden=true;
+    $('#pfOk').onclick=async()=>{const fin=tsOf($('#pfD').value,$('#pfH').value);if(!fin){toast('Escriba la fecha y la hora.');return}if(fin<=a.registro){toast('El fin debe ser después del inicio.');return}
+      if(await llamar('finProg',{id:a.id,fin},$('#pfOk'),fin<=stamp()?'Paro terminado. Se registró hasta las '+amTxt(fin.slice(11))+'.':'Hora de fin guardada.')){md.hidden=true;renderProgramados()}}});
+}
 /* ===================== Producción solo en la última hora del turno (o con autorización) ===================== */
 const PROD_ANTES=60,PROD_DESPUES=60,SOLVISTAS=new Set();let solPrimera=true;
 const necesitaVentana=()=>!!S&&S.rol==='LIDER'&&ONLINE;

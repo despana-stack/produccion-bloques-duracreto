@@ -492,3 +492,17 @@ th small{text-transform:none;font-weight:500;letter-spacing:0}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .apsel button[aria-pressed="true"]{background:#F9D600;color:#12130F}}
 .dnav #mpx{font-size:13.5px;font-weight:700;padding:0 14px;display:inline-flex;align-items:center;gap:6px}
 .dnav #mpx:disabled{opacity:.6;cursor:wait}
+/* Paro programado (mantenimiento presupuestado): menos alarmante que un paro en curso */
+.pill.prog{background:var(--blue-bg);color:var(--blue);display:inline-flex;align-items:center;gap:6px;white-space:normal;max-width:100%;line-height:1.3;font-weight:700}
+.pill.prog svg{flex:none}
+.alstate.prog{background:var(--blue-bg);color:var(--blue)}
+.alstate.prog svg{flex:none;width:18px;height:18px}
+.tile.t7 .ic{background:var(--blue-bg);color:var(--blue)}
+.pgh{font-size:15px;margin:4px 0 10px}
+.pgitem{border:1.5px solid var(--line);background:var(--surface);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.pgitem .cph{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.pgitem .cph b{font-size:14px;line-height:1.3}
+.pgitem .pill{flex:none}
+.pgbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.pgbtns .btn{width:auto;min-height:38px;padding:0 14px;margin:0}
+.pgnew{margin-top:22px;border-top:1px solid var(--line);padding-top:16px}
