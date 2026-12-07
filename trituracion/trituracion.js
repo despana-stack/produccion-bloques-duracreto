@@ -117,7 +117,7 @@ function negociosMenu(){const n=Object.assign({},S.negocios||{}),out=[];
   if(n.bloques||S.rol)out.push({id:'bloques',nom:'Bloques',l:'B',bg:'#F9D600',c:'#12130F',ir:()=>{store.set(MOD,'bloques');location.href='./'}});
   if(n.prefabricados)out.push({id:'prefabricados',nom:'Prefabricados',l:'P',bg:'#12130F',c:'#F9D600',ir:()=>{location.href='prefabricados.html'}});
   out.push({id:'trituracion',nom:'Trituración',l:'T',bg:'#F49A29',c:'#12130F',cur:true});
-  if(n.concreto)out.push({id:'concreto',nom:'Concreto',l:'C',bg:'#A0A19F',c:'#12130F',prox:true});
+  if(n.concreto)out.push({id:'concreto',nom:'Concreto',l:'C',bg:'#A0A19F',c:'#12130F',ir:()=>{location.href='concreto.html'}});
   if(S.ruta)out.push({id:'ruta',nom:'Despachos',l:'D',bg:'#F49A29',c:'#12130F',ir:()=>{location.href='ruta.html'}});
   return out}
 /* Reloj en vivo (hora de Honduras): la app puede quedar abierta horas, así que «ahora» no puede ser la hora en que se cargaron los datos */

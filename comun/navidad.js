@@ -64,9 +64,9 @@
 .top .ini,.prox-dlg .av{position:relative;overflow:visible}
 .top .ini::before{content:"";position:absolute;width:34px;height:28px;left:-9px;top:-17px;background:${GORRO} no-repeat center/contain;transform:rotate(-16deg);pointer-events:none}
 .prox-dlg .av::before{content:"";position:absolute;width:44%;height:36%;left:30%;top:-15%;background:${GORRO} no-repeat center/contain;transform:rotate(-10deg);pointer-events:none;z-index:2}
-.prog .fill{background-image:repeating-linear-gradient(-45deg,#B3122E 0 9px,#FBF5EA 9px 18px)!important;background-color:#B3122E!important;background-size:25.46px 25.46px;box-shadow:inset 0 2px 3px rgba(255,255,255,.45),inset 0 -2px 3px rgba(0,0,0,.18)}
+.prog .fill,.tprog .mbar>i{background-image:repeating-linear-gradient(-45deg,#B3122E 0 9px,#FBF5EA 9px 18px)!important;background-color:#B3122E!important;background-size:25.46px 25.46px;box-shadow:inset 0 2px 3px rgba(255,255,255,.45),inset 0 -2px 3px rgba(0,0,0,.18)}
 @keyframes dcnCaramelo{to{background-position:25.46px 0}}
-${quieto ? '' : '.prog .fill{animation:dcnCaramelo 2.8s linear infinite}'}
+${quieto ? '' : '.prog .fill,.tprog .mbar>i{animation:dcnCaramelo 2.8s linear infinite}'}
 .dcn-msg{margin:6px 0 0;text-align:center;font-size:12px;letter-spacing:.14em;text-transform:uppercase;font-weight:600;color:#B8662B}
 .dcn-msg::before,.dcn-msg::after{content:"✦";margin:0 8px;color:#C9973A;font-size:10px;vertical-align:1px}
 #dcn-nieve{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:90}

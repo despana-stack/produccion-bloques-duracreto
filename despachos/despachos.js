@@ -350,7 +350,7 @@ function renderShell(){
 const MODS=()=>[{id:'bloques',n:'Bloques',d:'Producción',c:'#F9D600',ok:!!(SES&&SES.rol),go:()=>{store.set('dc_plataforma_modulo','bloques');location.href='./'}},
  {id:'ruta',n:'Despachos',d:'Está aquí',c:'#F49A29',ok:true,on:true},
  {id:'prefabricados',n:'Prefabricados',d:'Producción',c:'#12130F',ok:!!(SES&&SES.negocios&&SES.negocios.prefabricados),go:()=>{location.href='prefabricados.html'}},
- {id:'trituracion',n:'Trituración',d:'Producción',c:'#F49A29',ok:!!(SES&&SES.negocios&&SES.negocios.trituracion),go:()=>{location.href='trituracion.html'}},{id:'concreto',n:'Concreto',c:'#A0A19F',ok:false,px:true}].filter(m=>m.ok||m.px);
+ {id:'trituracion',n:'Trituración',d:'Producción',c:'#F49A29',ok:!!(SES&&SES.negocios&&SES.negocios.trituracion),go:()=>{location.href='trituracion.html'}},{id:'concreto',n:'Concreto',d:'Producción',c:'#A0A19F',ok:!!(SES&&SES.negocios&&SES.negocios.concreto),go:()=>{location.href='concreto.html'}}].filter(m=>m.ok||m.px);
 /* Salidas de Calidad queda en la barra para el despachador (Jordi), que la usa a diario */
 const enMenu=s=>!!s.menu&&!(s.k==='ncq'&&S.user.rol==='DESPACHO');
 function menuShell(){const M=MODS();
