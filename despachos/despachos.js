@@ -197,6 +197,8 @@ function vRes(){const k=S.resP||'mes',[d1,d2]=rangoRes(k),b=S.biz,plF=b==='P'&&S
  const pl=b==='P'?(S.invPl||(S.invPl=D.miPl||'Ambas')):'',inv=invItems(),pri=inv.filter(i=>!i.seg),seg=segVisibles(inv.filter(i=>i.seg)),st=stockTot(inv);
 /* 30-nov: el filtro de planta (SPS / TGU / Ambas) aplica a todo el Dashboard: vendido, detalle, indicadores, tabla y pendientes */
  const V=resVend().filter(v=>!plF||v.pl===plF),vq=V.reduce((s,v)=>s+v.q,0),vl=V.reduce((s,v)=>s+v.l,0);
+ /* 6-dic (Diego): entregado en el período = lo que salió con boleta (las entregas de los despachos), con el mismo filtro de planta */
+ let eq=0,eb=new Set();recs().forEach(x=>{if(plF&&x.pl!==plF)return;(x.entregas||[]).forEach(e=>{if(!(e.c>0))return;const t=pd(e.fe);if(t>=d1&&t<=d2){eq+=e.c;if(e.bol)eb.add(e.bol)}})});
  const kp=(l,v,s,c,x)=>`<div class="rk ${c||''}"><span>${l}</span><b>${v}</b><small>${s}</small>${x||''}</div>`;
  /* 30-nov (gerencia): indicadores = la tabla de stock totalizada + lo vendido + mínimo cubierto + ocupación del patio */
  const conMin=pri.filter(i=>i.min>0),cub=conMin.filter(i=>cubierto(i,compProx(i.p))),noCub=conMin.filter(i=>!cubierto(i,compProx(i.p)));
@@ -209,7 +211,7 @@ function vRes(){const k=S.resP||'mes',[d1,d2]=rangoRes(k),b=S.biz,plF=b==='P'&&S
   <div class="seg rperb">${Object.entries(RESP).map(([kk,v])=>`<button class="${kk===k?'on':''}" data-p="${kk}">${v}</button>`).join('')}</div>
   ${k==='pers'?`<input type="date" id="zD1" value="${iso(fd(d1))}"><input type="date" id="zD2" value="${iso(fd(d2))}">`:''}
   <button class="btn sec sm" id="zX">Excel</button><button class="btn dk sm" id="zF">PDF</button></div></div>
- <div class="rks dsh" style="--n:${cap?6:5}">${kp('Unidades vendidas',fmt(vq),`L ${fmt(Math.round(vl))} sin ISV (SAP) · <u>ver detalle</u>`,'vd clic')}${kp('Stock total',fmt(st.tot),'en patio + en curado')}${kp('Comprometido',fmt(st.comp),'vendido y programado por entregar','pe')}${kp('Stock disponible',fmt(st.lib),'stock total − comprometido',st.lib<0?'al':'ok')}${kMin}${kOcu}</div>
+ <div class="rks dsh" style="--n:${cap?7:6}">${kp('Unidades vendidas',fmt(vq),`L ${fmt(Math.round(vl))} sin ISV (SAP) · <u>ver detalle</u>`,'vd clic')}${kp('Entregado',fmt(eq),`${fmt(eb.size)} boleta${eb.size===1?'':'s'} de SAP en el período`,'ok')}${kp('Stock total',fmt(st.tot),'en patio + en curado')}${kp('Comprometido sin entregar',fmt(st.comp),'vendido y programado por entregar','pe')}${kp('Stock disponible',fmt(st.lib),'stock total − comprometido',st.lib<0?'al':'ok')}${kMin}${kOcu}</div>
  <div class="card"><div class="tools" style="margin:0 0 8px"><h3 style="margin:0">Stock por producto <small>corte actual · no depende del período${b==='P'?' · '+(pl==='Ambas'?'ambas plantas':esc(pl)):''}</small></h3></div>
   <div class="tsc"><table class="invt stk dsh">${COLG(6)}<thead><tr><th>Producto</th>${STK_COLS}</tr></thead><tbody>
   ${pri.map(i=>`<tr><td><b>${esc(i.p)}</b></td>${celdasStock(i)}</tr>`).join('')||'<tr><td colspan="7" class="empty">Sin productos.</td></tr>'}
@@ -222,7 +224,7 @@ function vRes(){const k=S.resP||'mes',[d1,d2]=rangoRes(k),b=S.biz,plF=b==='P'&&S
  const kv=$('.rk.vd.clic');if(kv){kv.title='Ver cómo se compone lo facturado en SAP';kv.onclick=()=>vendDetalle(V,d1,d2,plF)}
  const tit='Dashboard de despachos · '+BIZ[b].n+(b==='P'?' · '+pl:'');
  $('#zX').onclick=()=>{if(!window.XLSX){toast('No se pudo cargar el generador de Excel');return}const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([{Indicador:'Unidades vendidas (período)',Valor:vq},{Indicador:'Stock total',Valor:st.tot},{Indicador:'Comprometido',Valor:st.comp},{Indicador:'Stock disponible',Valor:st.lib},{Indicador:'Stock mínimo cubierto',Valor:conMin.length?cub.length+' de '+conMin.length:'—'}].concat(cap?[{Indicador:'Ocupación del patio',Valor:Math.round(ocu*100)+' % ('+st.tot+' de '+cap+')'}]:[])),'Indicadores');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([{Indicador:'Unidades vendidas (período)',Valor:vq},{Indicador:'Entregado (período)',Valor:eq},{Indicador:'Stock total',Valor:st.tot},{Indicador:'Comprometido sin entregar',Valor:st.comp},{Indicador:'Stock disponible',Valor:st.lib},{Indicador:'Stock mínimo cubierto',Valor:conMin.length?cub.length+' de '+conMin.length:'—'}].concat(cap?[{Indicador:'Ocupación del patio',Valor:Math.round(ocu*100)+' % ('+st.tot+' de '+cap+')'}]:[])),'Indicadores');
   XLSX.utils.book_append_sheet(wb,XLSX.utils.table_to_sheet($('.stk'),{raw:false}),'Stock');XLSX.writeFile(wb,'Despachos_Dashboard_'+BIZ[b].n+'_'+iso(TODAY)+'.xlsx')};
  $('#zF').onclick=()=>printDoc(tit,'Indicadores del '+fd(d1)+' al '+fd(d2)+' · stock al '+fechaLarga(),`<style>${GCSS}${RCSS}.dn{color:#D64534}.muted{color:#6b6c68}</style>${$('.rks').outerHTML}<table class="invt stk">${$('.stk').innerHTML}</table>`,1)}
 const RCSS=`.rks{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin:0 0 12px}.rk{background:var(--card,#fff);border:1px solid var(--bd,#ddd);border-radius:12px;padding:10px 12px;border-left:5px solid var(--gris,#A0A19F)}
