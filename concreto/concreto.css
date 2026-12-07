@@ -664,3 +664,10 @@ td small{font-size:10.5px}
 .mixbar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--surface2);gap:2px}
 .mixbar i{display:block;height:100%}
 tr.cero td{opacity:.55}
+
+/* Barras de avance por planta (7-dic) */
+.avt .avc{min-width:160px;width:22%}
+.avb{position:relative;height:14px;border-radius:7px;background:var(--surface2);overflow:visible}
+.avb i{position:absolute;left:0;top:0;bottom:0;border-radius:7px}
+.avb i.pr{opacity:.32}
+.avb em{position:absolute;top:-4px;bottom:-4px;width:2.5px;margin-left:-1px;background:var(--fg);border-radius:1px}
