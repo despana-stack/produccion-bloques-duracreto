@@ -252,7 +252,7 @@ const SECS=[
  {k:'tab',n:'Tablero',i:'▦',r:['ADMIN','PROGRAMADOR','CONSULTA','DESPACHO','CALIDAD']},
  {k:'prog',n:'Programación',i:'🗓',r:['ADMIN','PROGRAMADOR']},
  {k:'sal',n:'Solicitudes',i:'↺',r:['ADMIN','PROGRAMADOR'],badge:()=>pendSol().length+pendReq().length+AUT[S.biz].length},
- {k:'cal',n:'Calidad',i:'✔',r:['ADMIN','CALIDAD'],only:'P',badge:()=>recs().filter(x=>pd(x.f)<=pd(TODAY)&&(x.st==='prog'||x.st==='par')&&x.req!=='pend'&&x.req!=='rech'&&needsCal(x)).length},
+ {k:'cal',n:'Calidad',i:'✔',r:['ADMIN','CALIDAD'],only:'P',badge:()=>recs().filter(x=>pd(x.f)<=pd(TODAY)&&(x.st==='prog'||x.st==='par')&&x.req!=='pend'&&x.req!=='rech'&&needsCal(x)).length+calPost().length},
  {k:'eje',n:'Despachos',i:'🚚',r:['ADMIN','PROGRAMADOR','DESPACHO'],badge:()=>recs().filter(x=>x.f===TODAY&&saldo(x)>0&&x.st!=='no'&&x.req!=='pend').length},
  {k:'rev',n:'Revisar SAP',i:'⚑',r:['ADMIN','PROGRAMADOR'],cond:()=>!!D.bolDesde||revPend().length>0,badge:()=>revPendAcc().length}, /* 5-dic: diferencias con las boletas de SAP, ya corregidas */
  {k:'ped',n:'Pedidos',i:'⧉',r:['ADMIN','PROGRAMADOR','CONSULTA','DESPACHO'],cond:()=>S.user.rol!=='DESPACHO'||!!(D.pedPuede||{})[S.biz]},
@@ -692,6 +692,11 @@ function reporteDia(){const r=recs().filter(x=>x.f===TODAY&&x.req!=='pend'&&x.re
  <h2>No despachado · ${no.length}</h2><table><tr><th>Hora</th><th>Cliente</th><th>Asesor</th><th>Producto</th><th class="n">Pendiente</th><th>Motivo</th></tr>${no.map(x=>`<tr><td>${x.h}</td><td>${esc(x.cli)}</td><td>${esc(x.ase)}</td><td>${x.prod}</td><td class="n">${fmt(saldo(x))}</td><td>${x.causa||stInfo(x)[0]}</td></tr>`).join('')}</table>`,1)}
 
 /* ========== VALIDACIÓN DE CALIDAD (Prefabricados) ========== */
+/* 7-dic (Diego): desde que las salidas se toman de las boletas de SAP (5-dic), un despacho puede salir antes de que Calidad lo valide.
+   Esos quedan pendientes para Calidad como «Ya se entregó · ¿fue validado?» hasta que registren su validación (respaldo). */
+const CAL_POST_DESDE='5/12/2026';
+const calPost=()=>S.biz!=='P'?[]:recs().filter(x=>!x.cal&&x.ent>0&&(x.entregas||[]).some(e=>e.c>0&&pd(e.fe)>=pd(CAL_POST_DESDE)));
+const entInfo=x=>{const e=(x.entregas||[]).filter(e=>e.c>0).slice(-1)[0];return e?{fe:e.fe,h:e.h||'',bol:e.bol||'',c:(x.entregas||[]).reduce((s,z)=>s+(z.c>0?z.c:0),0)}:null};
 function vCal(){if(S.biz!=='P'){S.biz='P'}
  /* 30-nov: también los atrasados (antes solo hoy a +2 días: una solicitud aprobada con fecha pasada nunca le aparecía a Calidad) */
  const r=recs().filter(x=>pd(x.f)<=pd(addD(TODAY,2))&&(x.st==='prog'||x.st==='par')&&!x.cerr&&saldo(x)>0).sort((a,b)=>pd(a.f)-pd(b.f)||a.h.localeCompare(b.h));
@@ -699,19 +704,23 @@ function vCal(){if(S.biz!=='P'){S.biz='P'}
  $('#main').innerHTML=`<div class="tools"><div><b style="font-size:16px;text-transform:capitalize">${largo(TODAY)}</b><div class="muted" style="font-size:11.5px">Prefabricados · valida el producto antes de que se despache</div></div></div>
  <h3 style="font-size:14px">Por validar (${pend.length})</h3>
  <div class="dl">${pend.length?pend.map(x=>`<div class="di cal" onclick="validar('${x.id}')"><div class="top"><span>${x.f===TODAY?'Hoy':x.f} · ${x.h}${pd(x.f)<pd(TODAY)?' <b style="color:#D64534">· atrasado</b>':''}</span><span>${x.id}</span></div><div class="c">${esc(x.cli)}</div><div class="p">${x.prod} · <b>${fmt(saldo(x))}</b> piezas</div><div class="ft">${st(x)} ${trTxt(x)}${x.cur?' <span class="st s-par">⚠ Entrega en curado</span>':''}</div></div>`).join(''):'<div class="card empty">Nada pendiente por validar.</div>'}</div>
+ ${(()=>{const L=calPost().sort((a,b)=>pd(b.entregas.slice(-1)[0].fe)-pd(a.entregas.slice(-1)[0].fe));return L.length?`<h3 style="font-size:14px;margin-top:18px">Ya se entregaron sin validación de Calidad (${L.length})</h3>
+ <p class="muted" style="font-size:11.5px;margin:-4px 0 8px">Salieron con boleta de SAP antes de que Calidad los validara. Regístrenlos para que quede el respaldo.</p>
+ <div class="dl">${L.map(x=>{const e=entInfo(x);return `<div class="di no" onclick="validar('${x.id}')"><div class="top"><span>Entregado ${e.fe}${e.h?' · '+esc(e.h):''}</span><span>${x.id}</span></div><div class="c">${esc(x.cli)}</div><div class="p">${x.prod} · <b>${fmt(e.c)}</b> piezas${e.bol?' · boleta '+esc(e.bol):''}</div><div class="ft"><span class="st s-rech">⚠ Ya se entregó · ¿fue validado por Calidad?</span>${x.cur?' <span class="st s-par">Entrega en curado</span>':''}</div></div>`}).join('')}</div>`:''})()}
  <h3 style="font-size:14px;margin-top:18px">Validadas hoy (${hechas.length})</h3>
  <div class="dl">${hechas.map(x=>`<div class="di ${x.cal.ok?'lib':'no'}" onclick="reciboCal('${x.id}')"><div class="top"><span>${x.cal.h} · ${esc(x.cal.u)}</span><span>${x.id}</span></div><div class="c">${esc(x.cli)}</div><div class="p">${x.prod} · ${fmt(x.cant)} piezas</div><div class="ft"><span class="st ${x.cal.ok?'s-lib':'s-rech'}">${x.cal.ok?'Cumple · autorizado':'No cumple'}</span> <span class="tag">ver comprobante</span></div></div>`).join('')}</div>`}
-function validar(id){const x=recs().find(x=>x.id===id);FOTO=null;let ok=1;
- modal('Validación de calidad · '+x.id,`<div class="info"><span>Cliente: <b>${esc(x.cli)}</b></span><span>Fecha: <b>${x.f} ${x.h}</b></span><span>Producto: <b>${x.prod}</b></span><span>Cantidad: <b>${fmt(saldo(x))}</b> piezas</span></div>
+function validar(id){const x=recs().find(x=>x.id===id);FOTO=null;let ok=1;const post=x.ent>0&&!x.cal?entInfo(x):null,txtOk=post?'Registrar: cumplía':'Autorizar despacho',txtNo=post?'Registrar: no cumplía':'Registrar rechazo';
+ modal('Validación de calidad · '+x.id,`<div class="info"><span>Cliente: <b>${esc(x.cli)}</b></span><span>Fecha: <b>${x.f} ${x.h}</b></span><span>Producto: <b>${x.prod}</b></span><span>Cantidad: <b>${fmt(post?post.c:saldo(x))}</b> piezas</span></div>
+ ${post?`<div class="check no">⚠ <b>Este producto ya se entregó</b> el ${post.fe}${post.bol?' con la boleta '+esc(post.bol):''}, sin validación de Calidad en la app. ¿Fue validado por Calidad? Registra si cumplía o no; queda como respaldo.</div>`:''}
  ${x.cur?'<div class="check wa">⚠ <b>Entrega en curado.</b> El producto todavía no termina su curado; gerencia autorizó entregarlo. Con «Cumple» das el visto bueno para que salga así y queda registrado.</div>':''}
- <div class="fld"><label>¿El producto cumple?</label><div class="seg" id="qOk"><button class="on" data-v="1">✔ Cumple</button><button data-v="0">✕ No cumple</button></div></div>
+ <div class="fld"><label>${post?'¿El producto entregado cumplía?':'¿El producto cumple?'}</label><div class="seg" id="qOk"><button class="on" data-v="1">✔ ${post?'Cumplía':'Cumple'}</button><button data-v="0">✕ ${post?'No cumplía':'No cumple'}</button></div></div>
  <div class="fld"><label>Nota</label><textarea id="qNot" rows="2" placeholder="Ej. sin fisuras, curado completo, dimensiones correctas"></textarea></div>
  <div class="fld"><label>Fotografía <span class="muted" style="font-weight:400">(obligatoria)</span></label>${fotoInput('qFoto')}</div>
- <button class="btn ok" style="width:100%" id="qSave">Autorizar despacho</button>`);
- document.querySelectorAll('#qOk button').forEach(b=>b.onclick=()=>{ok=+b.dataset.v;document.querySelectorAll('#qOk button').forEach(z=>z.classList.toggle('on',z===b));$('#qSave').textContent=ok?'Autorizar despacho':'Registrar rechazo';$('#qSave').className='btn '+(ok?'ok':'no');$('#qSave').style.width='100%'});
+ <button class="btn ok" style="width:100%" id="qSave">${txtOk}</button>`);
+ document.querySelectorAll('#qOk button').forEach(b=>b.onclick=()=>{ok=+b.dataset.v;document.querySelectorAll('#qOk button').forEach(z=>z.classList.toggle('on',z===b));$('#qSave').textContent=ok?txtOk:txtNo;$('#qSave').className='btn '+(ok?'ok':'no');$('#qSave').style.width='100%'});
  $('#qSave').onclick=async()=>{if(!FOTO){toast('La fotografía es obligatoria');return}const foto=FOTO;
-  const neg=S.biz,nota=$('#qNot').value.trim()||(ok?'Conforme':'No conforme'),cal={ok:!!ok,nota,u:S.user.n,h:nowHM(),fe:TODAY,fotoLocal:foto};
-  enFondo('ruta_calidad',{id,rec:{ok:!!ok,nota,foto}},ok?'Despacho autorizado: ya aparece liberado para Heidi y Claudia':'Rechazo registrado: se avisó a Fernando',()=>enRec(neg,id,y=>{y.cal=Object.assign({},cal)}));
+  const neg=S.biz,nota=(post?`Validación posterior a la entrega (salió el ${post.fe}${post.bol?' con boleta '+post.bol:''}). `:'')+($('#qNot').value.trim()||(ok?'Conforme':'No conforme')),cal={ok:!!ok,nota,u:S.user.n,h:nowHM(),fe:TODAY,fotoLocal:foto};
+  enFondo('ruta_calidad',{id,rec:{ok:!!ok,nota,foto}},post?'Validación registrada como respaldo':ok?'Despacho autorizado: ya aparece liberado para Heidi y Claudia':'Rechazo registrado: se avisó a Fernando',()=>enRec(neg,id,y=>{y.cal=Object.assign({},cal)}));
   render();reciboCal(id)}}
 
 /* ========== COMPROBANTES ========== */
