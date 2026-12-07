@@ -252,7 +252,7 @@ const SECS=[
  {k:'tab',n:'Tablero',i:'▦',r:['ADMIN','PROGRAMADOR','CONSULTA','DESPACHO','CALIDAD']},
  {k:'prog',n:'Programación',i:'🗓',r:['ADMIN','PROGRAMADOR']},
  {k:'sal',n:'Solicitudes',i:'↺',r:['ADMIN','PROGRAMADOR'],badge:()=>pendSol().length+pendReq().length+AUT[S.biz].length},
- {k:'cal',n:'Calidad',i:'✔',r:['ADMIN','CALIDAD'],only:'P',badge:()=>recs().filter(x=>pd(x.f)<=pd(TODAY)&&(x.st==='prog'||x.st==='par')&&x.req!=='pend'&&x.req!=='rech'&&needsCal(x)).length+calPost().length},
+ {k:'cal',n:'Calidad',i:'✔',r:['ADMIN','CALIDAD'],only:'P',badge:()=>recs().filter(x=>miPlCal(x)&&pd(x.f)<=pd(TODAY)&&(x.st==='prog'||x.st==='par')&&x.req!=='pend'&&x.req!=='rech'&&needsCal(x)).length+calPost().length},
  {k:'eje',n:'Despachos',i:'🚚',r:['ADMIN','PROGRAMADOR','DESPACHO'],badge:()=>recs().filter(x=>x.f===TODAY&&saldo(x)>0&&x.st!=='no'&&x.req!=='pend').length},
  {k:'rev',n:'Revisar SAP',i:'⚑',r:['ADMIN','PROGRAMADOR'],cond:()=>!!D.bolDesde||revPend().length>0,badge:()=>revPendAcc().length}, /* 5-dic: diferencias con las boletas de SAP, ya corregidas */
  {k:'ped',n:'Pedidos',i:'⧉',r:['ADMIN','PROGRAMADOR','CONSULTA','DESPACHO'],cond:()=>S.user.rol!=='DESPACHO'||!!(D.pedPuede||{})[S.biz]},
@@ -275,7 +275,7 @@ const EQT=()=>S.biz==='B'?['Camión plataforma','Rastra 2 ejes','Rastra 3 ejes']
 function capOf(prod,eqT){const c=caps().find(c=>c.p===prod);if(!c)return null;return {'Camión plataforma':c.cam,'Rastra':c.ras,'Rastra 2 ejes':c.r2,'Rastra 3 ejes':c.r3}[eqT]||null}
 function viajes(x){const c=capOf(x.prod,x.eqT||'Camión plataforma')||capOf(x.prod,S.biz==='B'?'Rastra 2 ejes':'Rastra')||10;return Math.ceil(x.cant/c)}
 function cap(){return S.biz==='B'?(+CFG.capB||28000):(+CFG.capP||6)}
-function carga(f){const r=recs().filter(x=>x.f===f);return S.biz==='B'?r.reduce((s,x)=>s+x.cant,0):r.reduce((s,x)=>s+viajes(x),0)}
+function carga(f,pl){const r=recs().filter(x=>x.f===f&&(!pl||S.biz!=='P'||x.pl===pl));return S.biz==='B'?r.reduce((s,x)=>s+x.cant,0):r.reduce((s,x)=>s+viajes(x),0)}
 const satCol=r=>r===0?'var(--soft)':r>1?'#D64534':r>.85?'#F49A29':'#2E9B57';
 function stInfo(x){
  if(x.st==='ent')return[x.cerr?'Saldo cerrado':'Entregado','s-ent','ent'];
@@ -286,7 +286,9 @@ function stInfo(x){
  if(S.biz==='P')return['Liberado por calidad','s-lib','lib'];
  return['Pendiente','s-prog','prog']}
 const st=x=>{const i=stInfo(x);return `<span class="st ${i[1]}">${i[0]}</span>`};
-const trTxt=x=>x.tr==='P'?`<span class="tag pl">Platino${x.eqT?' · '+x.eqT:''}</span>`:'<span class="tag">Transporte del cliente</span>';
+/* 8-dic: en Prefabricados cada despacho muestra de qué planta sale (SPS / TGU) */
+const plTag=x=>S.biz==='P'?`<span class="tag" style="font-weight:700;${x.pl==='Tegucigalpa'?'background:#3A6EA51A;color:#3A6EA5;border-color:#3A6EA555':''}">${x.pl==='Tegucigalpa'?'TGU':'SPS'}</span> `:'';
+const trTxt=x=>plTag(x)+(x.tr==='P'?`<span class="tag pl">Platino${x.eqT?' · '+x.eqT:''}</span>`:'<span class="tag">Transporte del cliente</span>');
 /* Libre para entregar en «hasta»: disponible + lo que termina de curar hasta esa fecha − todo lo comprometido. En Prefabricados, por planta. */
 function invLibre(prod,hasta,pl){if(S.biz==='P'){pl=pl||D.miPl||'San Pedro Sula';if(!(D.conteosP||{})[pl])return Infinity}else if(!D.conteo[S.biz])return Infinity;
  const i=invDe(prod,pl);if(!i)return Infinity;const h=iso(hasta);let cura=0;Object.entries(i.curLib||{}).forEach(([d,q])=>{if(d<=h)cura+=q});
@@ -489,12 +491,12 @@ function formProg(pre){
  const prods_=prods();const F=Object.assign({f:addD(TODAY,1),h:'07:00',tr:'P',eqT:S.biz==='B'?'Rastra 2 ejes':'Rastra',prod:prods_.includes('Bloque 6"')?'Bloque 6"':prods_[0],cant:S.biz==='B'?3400:16,cli:'',ase:'',tipo:''},pre||{});
  modal((F.reprogDe?'Reprogramar saldo de '+F.reprogDe:'Nueva programación')+' · '+BIZ[S.biz].n,`
  ${!F.reprogDe&&pedActivos().length?`<div class="fld"><label>Programar desde un pedido <span class="muted" style="font-weight:400">(opcional · usa lo que ya está apartado)</span></label><select id="fPed"><option value="">— Programación normal —</option>${pedActivos().map(x=>`<option value="${x.id}" ${x.id===F.pedido?'selected':''}>${pedLbl(x)} · ${esc(x.cli)} · ${esc(x.prod)} · por programar ${fmt(x.porProg)}${S.biz==='P'?' · '+(x.pl==='Tegucigalpa'?'TGU':'SPS'):''}</option>`).join('')}</select></div>`:''}
+ ${S.biz==='P'?`<div class="fld"><label>Planta de donde sale <span class="muted" style="font-weight:400">(el inventario y el calendario son de esa planta)</span></label><div class="seg" id="fPlSeg">${PLANTAS.map(k=>`<button type="button" data-pl="${k}" class="${k===(F.planta||D.miPl||'San Pedro Sula')?'on':''}">${k==='Tegucigalpa'?'Tegucigalpa (TGU)':'San Pedro Sula (SPS)'}</button>`).join('')}</div><select id="fPl" style="display:none">${PLANTAS.map(k=>`<option ${k===(F.planta||D.miPl||'San Pedro Sula')?'selected':''}>${k}</option>`).join('')}</select></div>`:''}
  <div class="fld auto"><label>Cliente</label><input id="fCli" autocomplete="off" placeholder="Escribe 2–3 letras del cliente…" value="${esc(F.cli)}"><div class="sug" id="fSug"></div><div class="h">Busca sin importar mayúsculas, tildes ni errores menores.</div></div>
  <div class="two"><div class="fld"><label>Asesor <span class="muted" style="font-weight:400">(se llena solo, puedes cambiarlo)</span></label><select id="fAse"><option value="">— Selecciona —</option>${asesAct().map(a=>`<option ${a===F.ase?'selected':''}>${a}</option>`).join('')}</select></div>
  <div class="fld"><label>Tipo de cliente</label><select id="fTipo">${['Distribuidor','Proyecto','Consumidor final'].map(t=>`<option ${t===F.tipo?'selected':''}>${t}</option>`).join('')}</select></div></div>
  <div id="fLines">${lineaProg('fProd','fCant',F.prod,F.cant,0)}</div>
  ${F.reprogDe?'':'<button type="button" class="btn sec sm" id="fAdd" style="margin:0 0 12px">＋ Agregar otro producto para este cliente</button>'}
- ${plantaSel('fPl',F.planta)}
  <div class="fld"><label>Fecha de entrega · disponibilidad de los próximos 14 días</label><div class="mini" id="fMini"></div><div class="legend" style="margin-top:4px"><span><i style="background:#2E9B57"></i>Holgado</span><span><i style="background:#F49A29"></i>Ajustado</span><span><i style="background:#D64534"></i>Saturado</span></div></div>
  <div class="two"><div class="fld"><label>Fecha</label><input type="date" id="fFec" value="${iso(F.f)}"></div><div class="fld"><label>Hora</label><input type="time" id="fHora" value="${F.h}"></div></div>
  <div id="fChk" class="check ok"></div><div id="fCurBox"></div>
@@ -508,7 +510,7 @@ function formProg(pre){
   return pedActivos().find(z=>z.prod===prod&&nz(z.cli)===nz(cli)&&(S.biz!=='P'||z.pl===pl))||null};
  if($('#fPed'))$('#fPed').onchange=e=>{const v=e.target.value;if(!v){closeModal();formProg({});return}programarPedido(v)};
  const fec=()=>fromIso($('#fFec').value);
- const mini=()=>{let h='';for(let i=0;i<14;i++){const k=addD(TODAY,i);const rt=carga(k)/cap();const d=pd(k);h+=`<div class="${k===fec()?'sel':''}" style="background:${rt?satCol(rt):'#9aa39b'}" data-k="${k}">${DIAS[d.getDay()].slice(0,2)}<small>${d.getDate()}</small><small>${pct(rt).replace(' ','')}</small></div>`}
+ const mini=()=>{let h='';const plM=S.biz==='P'?plantaVal('fPl'):'';for(let i=0;i<14;i++){const k=addD(TODAY,i);const rt=carga(k,plM)/cap();const d=pd(k);h+=`<div class="${k===fec()?'sel':''}" style="background:${rt?satCol(rt):'#9aa39b'}" data-k="${k}">${DIAS[d.getDay()].slice(0,2)}<small>${d.getDate()}</small><small>${pct(rt).replace(' ','')}</small></div>`}
   $('#fMini').innerHTML=h;$('#fMini').querySelectorAll('div').forEach(e=>e.onclick=()=>{$('#fFec').value=iso(e.dataset.k);upd()})};
  const upd=()=>{mini();const f=fec(),pl=plantaVal('fPl'),cli=$('#fCli').value,eqT=$('#fEqT').value,need={},usoPed={},msgs=[];let ok=true,okQ=true,sinConteo=false,curOk=true,necCur=[];
   lines.forEach((L,i)=>{prodSegSync(L.p);tapaSync(L.p);L.prod=prodVal(L.p);L.q=+$('#'+L.c).value||0;L.tapa=tapaDe(L.p);if(L.q<=0)okQ=false;
@@ -549,6 +551,7 @@ function formProg(pre){
   $('#fSug').querySelectorAll('div[data-n]').forEach(e=>e.onclick=()=>{const c=D.cli.find(c=>c.n===e.dataset.n);$('#fCli').value=c.n;$('#fAse').value=asesAct().includes(c.a)?c.a:'';if(!asesAct().includes(c.a))toast('El asesor de este cliente está inactivo: elige uno');$('#fTipo').value=c.t;$('#fSug').style.display='none';
    if(c.nota)toast('Asesor actualizado: '+c.a+' ('+c.nota+')');tr=c.tr;document.querySelectorAll('#fTr button').forEach(b=>b.classList.toggle('on',b.dataset.t===tr));resetTrips();upd()})};
  document.querySelectorAll('#fTr button').forEach(b=>b.onclick=()=>{tr=b.dataset.t;document.querySelectorAll('#fTr button').forEach(x=>x.classList.toggle('on',x===b));resetTrips();upd()});
+ if($('#fPlSeg'))$('#fPlSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('#fPl').value=b.dataset.pl;$('#fPlSeg').querySelectorAll('button').forEach(z=>z.classList.toggle('on',z===b));resetTrips();upd()});
  wireLine(lines[0]);['#fEqT','#fFec','#fHora','#fAse'].concat(S.biz==='P'?['#fPl']:[]).forEach(s=>$(s).oninput=$(s).onchange=()=>{resetTrips();upd()});$('#fCli').addEventListener('change',upd);$('#fCli').addEventListener('input',()=>{$('#fSave').disabled=!$('#fCli').value||!$('#fAse').value});
  const eqT0=$('#fEqT').onchange;$('#fEqT').onchange=()=>{$('#fEqC').dataset.tipo=$('#fEqT').value;$('#fEqC').innerHTML='<option value="">— Lo define el despachador —</option>'+eqOpts($('#fEqT').value,'');$('#fEqW').innerHTML='';$('#fEqC').dataset.ok='1';eqT0()};
  wireEq('fEqC','fEqW');
@@ -695,13 +698,15 @@ function reporteDia(){const r=recs().filter(x=>x.f===TODAY&&x.req!=='pend'&&x.re
 /* 7-dic (Diego): desde que las salidas se toman de las boletas de SAP (5-dic), un despacho puede salir antes de que Calidad lo valide.
    Esos quedan pendientes para Calidad como «Ya se entregó · ¿fue validado?» hasta que registren su validación (respaldo). */
 const CAL_POST_DESDE='5/12/2026';
-const calPost=()=>S.biz!=='P'?[]:recs().filter(x=>!x.cal&&x.ent>0&&(x.entregas||[]).some(e=>e.c>0&&pd(e.fe)>=pd(CAL_POST_DESDE)));
+/* 8-dic: Calidad de cada planta ve solo su planta (Javier Rodríguez = TGU; Yobellssy y Cindy = SPS); ADMIN ve todo */
+const miPlCal=x=>!(D.miPl&&S.user.rol!=='ADMIN')||x.pl===D.miPl;
+const calPost=()=>S.biz!=='P'?[]:recs().filter(x=>miPlCal(x)&&!x.cal&&x.ent>0&&(x.entregas||[]).some(e=>e.c>0&&pd(e.fe)>=pd(CAL_POST_DESDE)));
 const entInfo=x=>{const e=(x.entregas||[]).filter(e=>e.c>0).slice(-1)[0];return e?{fe:e.fe,h:e.h||'',bol:e.bol||'',c:(x.entregas||[]).reduce((s,z)=>s+(z.c>0?z.c:0),0)}:null};
 function vCal(){if(S.biz!=='P'){S.biz='P'}
  /* 30-nov: también los atrasados (antes solo hoy a +2 días: una solicitud aprobada con fecha pasada nunca le aparecía a Calidad) */
- const r=recs().filter(x=>pd(x.f)<=pd(addD(TODAY,2))&&(x.st==='prog'||x.st==='par')&&!x.cerr&&saldo(x)>0).sort((a,b)=>pd(a.f)-pd(b.f)||a.h.localeCompare(b.h));
- const pend=r.filter(x=>!x.cal&&x.req!=='pend'&&x.req!=='rech'),hechas=recs().filter(x=>x.cal&&x.cal.fe===TODAY);
- $('#main').innerHTML=`<div class="tools"><div><b style="font-size:16px;text-transform:capitalize">${largo(TODAY)}</b><div class="muted" style="font-size:11.5px">Prefabricados · valida el producto antes de que se despache</div></div></div>
+ const r=recs().filter(x=>miPlCal(x)&&pd(x.f)<=pd(addD(TODAY,2))&&(x.st==='prog'||x.st==='par')&&!x.cerr&&saldo(x)>0).sort((a,b)=>pd(a.f)-pd(b.f)||a.h.localeCompare(b.h));
+ const pend=r.filter(x=>!x.cal&&x.req!=='pend'&&x.req!=='rech'),hechas=recs().filter(x=>miPlCal(x)&&x.cal&&x.cal.fe===TODAY);
+ $('#main').innerHTML=`<div class="tools"><div><b style="font-size:16px;text-transform:capitalize">${largo(TODAY)}</b><div class="muted" style="font-size:11.5px">Prefabricados${D.miPl&&S.user.rol!=='ADMIN'?' · planta '+esc(D.miPl):''} · valida el producto antes de que se despache</div></div></div>
  <h3 style="font-size:14px">Por validar (${pend.length})</h3>
  <div class="dl">${pend.length?pend.map(x=>`<div class="di cal" onclick="validar('${x.id}')"><div class="top"><span>${x.f===TODAY?'Hoy':x.f} · ${x.h}${pd(x.f)<pd(TODAY)?' <b style="color:#D64534">· atrasado</b>':''}</span><span>${x.id}</span></div><div class="c">${esc(x.cli)}</div><div class="p">${x.prod} · <b>${fmt(saldo(x))}</b> piezas</div><div class="ft">${st(x)} ${trTxt(x)}${x.cur?' <span class="st s-par">⚠ Entrega en curado</span>':''}</div></div>`).join(''):'<div class="card empty">Nada pendiente por validar.</div>'}</div>
  ${(()=>{const L=calPost().sort((a,b)=>pd(b.entregas.slice(-1)[0].fe)-pd(a.entregas.slice(-1)[0].fe));return L.length?`<h3 style="font-size:14px;margin-top:18px">Ya se entregaron sin validación de Calidad (${L.length})</h3>
