@@ -21,32 +21,40 @@
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const svg = s => 'url("data:image/svg+xml;utf8,' + encodeURIComponent(s) + '")';
 
-  /* ---------- Guirnalda (azulejo que se repite) ---------- */
-  let AGUJAS = '', sem = 7; const rnd = () => (sem = (sem * 9301 + 49297) % 233280) / 233280;
-  const VERDES = ['#1F3A26', '#2E4B33', '#3F6545', '#4C7752'];
-  for (let x = 1; x < 168; x += 2.6) {
-    const y = 7 + Math.sin(x / 168 * Math.PI) * 2.2;
-    for (const lado of [-1, 1]) {
-      const an = (lado < 0 ? -1 : 1) * (0.9 + rnd() * 0.9) + (rnd() - 0.5) * 0.6, L = 5 + rnd() * 4;
-      AGUJAS += `<path d="M${x.toFixed(1)} ${y.toFixed(1)}l${(Math.sin(an) * L * 0.55).toFixed(1)} ${(Math.cos(an) * L * lado).toFixed(1)}" stroke="${VERDES[Math.floor(rnd() * 4)]}" stroke-width="${(1 + rnd() * 0.8).toFixed(1)}"/>`;
+  /* ---------- Guirnalda: festón de pino grueso que cuelga en curvas, con un adorno (moño + 3 esferas) cada 360 px ---------- */
+  let AGUJAS = '', sem = 11; const rnd = () => (sem = (sem * 9301 + 49297) % 233280) / 233280;
+  const VERDES = ['#183022', '#22402C', '#2E4B33', '#3A5E40', '#4C7752'];
+  const yC = x => 15 + 9 * Math.cos(2 * Math.PI * x / 360);          // curva: baja en los bordes, sube al centro (donde va el moño)
+  const pend = x => -9 * 2 * Math.PI / 360 * Math.sin(2 * Math.PI * x / 360);
+  for (let x = -4; x <= 364; x += 1.7) {
+    const y = yC(x), t = Math.atan(pend(x));
+    for (let k = 0; k < 4; k++) {
+      const an = t + (k < 2 ? -1 : 1) * (Math.PI / 2) * (0.35 + rnd() * 0.55) + (k % 2 ? 0.5 : -0.5) * rnd(), L = 7 + rnd() * 6;
+      AGUJAS += `<path d="M${x.toFixed(1)} ${y.toFixed(1)}l${(Math.cos(an) * L).toFixed(1)} ${(Math.sin(an) * L).toFixed(1)}" stroke="${VERDES[Math.floor(rnd() * 5)]}" stroke-width="${(1.3 + rnd() * 1).toFixed(1)}"/>`;
     }
   }
-  const GUIR = svg(`<svg xmlns="http://www.w3.org/2000/svg" width="168" height="30" viewBox="0 0 168 30">
+  const GUIR = svg(`<svg xmlns="http://www.w3.org/2000/svg" width="360" height="52" viewBox="0 0 360 52">
 <defs>
-<radialGradient id="o" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#FBE3A6"/><stop offset=".45" stop-color="#D9A441"/><stop offset="1" stop-color="#8A5A12"/></radialGradient>
+<radialGradient id="o" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#FBE3A6"/><stop offset=".45" stop-color="#D9A441"/><stop offset="1" stop-color="#7A4E0E"/></radialGradient>
 <radialGradient id="c" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#F6C9A0"/><stop offset=".45" stop-color="#B8662B"/><stop offset="1" stop-color="#5E2C0E"/></radialGradient>
 <radialGradient id="r" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#F2A3A0"/><stop offset=".5" stop-color="#A3192B"/><stop offset="1" stop-color="#4E0710"/></radialGradient>
 <radialGradient id="n" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#FFD2A1"/><stop offset=".5" stop-color="#D2691E"/><stop offset="1" stop-color="#6E2F06"/></radialGradient>
+<linearGradient id="m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C4243A"/><stop offset="1" stop-color="#7D0F1C"/></linearGradient>
 </defs>
-<g stroke-linecap="round" fill="none"><path d="M0 7 C40 10 128 10 168 7" stroke="#203A26" stroke-width="3"/>${AGUJAS}</g>
-<line x1="22" y1="8" x2="22" y2="12" stroke="#8A5A12" stroke-width=".8"/><circle cx="22" cy="18" r="7" fill="url(#o)"/>
-<g fill="#FFF3D1" opacity=".75"><circle cx="19" cy="15" r=".7"/><circle cx="24" cy="20" r=".5"/><circle cx="21" cy="21" r=".45"/><circle cx="26" cy="16" r=".45"/><circle cx="18" cy="19" r=".4"/></g>
-<line x1="50" y1="9" x2="50" y2="11" stroke="#5E2C0E" stroke-width=".8"/><circle cx="50" cy="15.5" r="5" fill="url(#c)"/><ellipse cx="48.4" cy="13.6" rx="1.4" ry=".9" fill="#fff" opacity=".7"/>
-<g><circle cx="73" cy="12" r="2.3" fill="url(#r)"/><circle cx="77.5" cy="11" r="2.1" fill="url(#r)"/><circle cx="75.5" cy="15" r="2.2" fill="url(#r)"/><circle cx="80" cy="14.5" r="1.8" fill="url(#r)"/></g>
-<g transform="translate(98 9)"><ellipse cx="0" cy="7" rx="4.2" ry="6.5" fill="#6B4423"/><path d="M-3.6 3.5q3.6 2 7.2 0M-4 7q4 2.2 8 0M-3.6 10.5q3.6 2 7.2 0" stroke="#C2915E" stroke-width="1" fill="none"/></g>
-<line x1="124" y1="9" x2="124" y2="11" stroke="#6E2F06" stroke-width=".8"/><circle cx="124" cy="17" r="6.2" fill="url(#n)"/><ellipse cx="122" cy="14.6" rx="1.7" ry="1" fill="#fff" opacity=".65"/>
-<line x1="150" y1="8" x2="150" y2="10" stroke="#8A5A12" stroke-width=".8"/><circle cx="150" cy="13.5" r="4" fill="url(#o)"/>
-<g><circle cx="140" cy="11" r="1.7" fill="url(#r)"/><circle cx="143" cy="12.5" r="1.5" fill="url(#r)"/></g>
+<path d="M-4 ${yC(-4).toFixed(1)} ${Array.from({length: 37}, (_, k) => 'L' + (k * 10) + ' ' + yC(k * 10).toFixed(1)).join(' ')} L364 ${yC(364).toFixed(1)}" stroke="#152A1C" stroke-width="5" fill="none" stroke-linecap="round"/>
+<g stroke-linecap="round" fill="none">${AGUJAS}</g>
+<g transform="translate(180 0)">
+ <g><circle cx="-24" cy="12" r="2.4" fill="url(#r)"/><circle cx="-20" cy="15" r="2.2" fill="url(#r)"/><circle cx="-25" cy="17" r="2" fill="url(#r)"/>
+    <circle cx="24" cy="12" r="2.4" fill="url(#r)"/><circle cx="20" cy="15.5" r="2.2" fill="url(#r)"/><circle cx="25.5" cy="17" r="2" fill="url(#r)"/></g>
+ <g transform="translate(-33 10) rotate(-28)"><ellipse cx="0" cy="6" rx="4.4" ry="7" fill="#6B4423"/><path d="M-3.8 2.5q3.8 2.2 7.6 0M-4.2 6q4.2 2.4 8.4 0M-3.8 9.5q3.8 2.2 7.6 0" stroke="#C2915E" stroke-width="1" fill="none"/></g>
+ <line x1="-9" y1="12" x2="-9" y2="17" stroke="#7A4E0E" stroke-width=".9"/><circle cx="-9" cy="26" r="9" fill="url(#o)"/>
+ <g fill="#FFF3D1" opacity=".8"><circle cx="-13" cy="22" r=".9"/><circle cx="-6" cy="29" r=".6"/><circle cx="-10" cy="31" r=".55"/><circle cx="-3" cy="23" r=".55"/><circle cx="-15" cy="27" r=".5"/><circle cx="-8" cy="20" r=".5"/></g>
+ <line x1="10" y1="12" x2="10" y2="17" stroke="#5E2C0E" stroke-width=".9"/><circle cx="10" cy="24.5" r="7.2" fill="url(#c)"/><ellipse cx="7.6" cy="21.6" rx="2" ry="1.2" fill="#fff" opacity=".7"/>
+ <line x1="1" y1="12" x2="1" y2="29" stroke="#6E2F06" stroke-width=".8"/><circle cx="1" cy="34" r="5" fill="url(#n)"/><ellipse cx="-.4" cy="32.2" rx="1.4" ry=".8" fill="#fff" opacity=".65"/>
+ <path d="M-2 8 C-14 -2 -22 4 -16 10 C-12 13 -6 11 -2 8 Z" fill="url(#m)"/><path d="M2 8 C14 -2 22 4 16 10 C12 13 6 11 2 8 Z" fill="url(#m)"/>
+ <path d="M-2 9 L-9 22 L-5 20 L-3 23 Z" fill="#8E1424"/><path d="M2 9 L9 21 L5 19.5 L3 22.5 Z" fill="#8E1424"/>
+ <rect x="-3.4" y="5" width="6.8" height="7" rx="2.4" fill="#A3192B"/><path d="M-12 4 C-8 3 -5 5 -3 7" stroke="#E8505F" stroke-width="1" fill="none" opacity=".5"/>
+</g>
 </svg>`);
 
   /* ---------- Gorro de Santa ---------- */
@@ -60,7 +68,7 @@
 </svg>`);
 
   const css = `
-.dcn-guirnalda{position:absolute;left:0;right:0;bottom:-24px;height:30px;background:${GUIR} repeat-x left top/168px 30px;pointer-events:none;z-index:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.25))}
+.dcn-guirnalda{position:absolute;left:0;right:0;bottom:-42px;height:52px;background:${GUIR} repeat-x center top/360px 52px;pointer-events:none;z-index:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.25))}
 .top .ini,.prox-dlg .av{position:relative;overflow:visible}
 .top .ini::before{content:"";position:absolute;width:34px;height:28px;left:-9px;top:-17px;background:${GORRO} no-repeat center/contain;transform:rotate(-16deg);pointer-events:none}
 .prox-dlg .av::before{content:"";position:absolute;width:44%;height:36%;left:30%;top:-15%;background:${GORRO} no-repeat center/contain;transform:rotate(-10deg);pointer-events:none;z-index:2}
@@ -70,6 +78,8 @@ ${quieto ? '' : '.prog .fill,.tprog .mbar>i{animation:dcnCaramelo 2.8s linear in
 .dcn-msg{margin:6px 0 0;text-align:center;font-size:12px;letter-spacing:.14em;text-transform:uppercase;font-weight:600;color:#B8662B}
 .dcn-msg::before,.dcn-msg::after{content:"✦";margin:0 8px;color:#C9973A;font-size:10px;vertical-align:1px}
 #dcn-nieve{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:90}
+#dcn-nieve.fondo{z-index:16}
+html.dcn-fondo main,html.dcn-fondo #main{position:relative;z-index:17}
 `;
   const st = document.createElement('style'); st.id = 'dcn-estilo'; st.textContent = css;
   (document.head || document.documentElement).appendChild(st);
@@ -101,12 +111,21 @@ ${quieto ? '' : '.prog .fill,.tprog .mbar>i{animation:dcnCaramelo 2.8s linear in
   }
 
   /* ---------- Nieve ---------- */
+  /* «encima»: login, carga y Ranking (sobre todo). «fondo»: las demás secciones, solo en el fondo (detrás de las tarjetas, encima del menú).
+   * Sin nieve en Bases de datos (secciones de análisis). */
   function quiereNieve() {
-    if (quieto || document.hidden) return false;
-    if (document.querySelector('.login .card')) return true;
-    if (pantallaCargaVisible()) return true;
-    try { if (typeof tab !== 'undefined' && tab === 'rank' && typeof S !== 'undefined' && S && document.querySelector('#main')) return true; } catch (e) { }
-    return false;
+    if (quieto || document.hidden) return '';
+    if (document.querySelector('.login .card')) return 'encima';
+    if (pantallaCargaVisible()) return 'encima';
+    let t = '';
+    try { if (typeof tab !== 'undefined') t = String(tab); } catch (e) { }
+    try { if (!t && typeof S !== 'undefined' && S && S.sec) t = String(S.sec); } catch (e) { }
+    if (t === 'rank') return 'encima';
+    if (!document.querySelector('#main, main')) return '';
+    if (t === 'bd' || /^bd/.test(t)) return '';
+    if (document.querySelector('#modal:not([hidden]), .mod.on')) return '';
+    if (document.querySelector('.mnu:not([hidden])') && !document.documentElement.classList.contains('mnu-fijo') && getComputedStyle(document.querySelector('.mnu')).left !== '-320px') return '';
+    return 'fondo';
   }
   let cv = null, cx = null, copos = [], raf = 0, W = 0, H = 0;
   function oscuro() {
@@ -140,20 +159,23 @@ ${quieto ? '' : '.prog .fill,.tprog .mbar>i{animation:dcnCaramelo 2.8s linear in
     cx.globalAlpha = 1;
     raf = requestAnimationFrame(dibujar);
   }
-  function nieve(on) {
-    if (on && !cv) {
+  let modo = '';
+  function nieve(m) {
+    if (m && !cv) {
       cv = document.createElement('canvas'); cv.id = 'dcn-nieve'; cv.setAttribute('aria-hidden', 'true');
       document.body.appendChild(cv); cx = cv.getContext('2d'); copos = []; medir();
       addEventListener('resize', medir); raf = requestAnimationFrame(dibujar);
-    } else if (!on && cv) {
+    } else if (!m && cv) {
       cancelAnimationFrame(raf); removeEventListener('resize', medir); cv.remove(); cv = null; cx = null;
     }
+    if (cv && m !== modo) cv.classList.toggle('fondo', m === 'fondo');
+    document.documentElement.classList.toggle('dcn-fondo', m === 'fondo');
+    modo = m;
   }
-
   function revisar() { try { adornar(); nieve(quiereNieve()); } catch (e) { } }
   const iniciar = () => {
     revisar();
-    new MutationObserver(() => { clearTimeout(iniciar._t); iniciar._t = setTimeout(revisar, 60); }).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(() => { clearTimeout(iniciar._t); iniciar._t = setTimeout(revisar, 60); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
     setInterval(revisar, 1500);
     document.addEventListener('visibilitychange', revisar);
   };
