@@ -163,6 +163,34 @@ function vendDetalle(V,d1,d2,plF){const b=S.biz,P=b==='P';let modo=S.vdModo||'to
   <div class="tsc" style="max-height:60vh"><table class="rtab vdt" id="vdT"></table></div><p class="muted" style="font-size:11px;margin:8px 0 0">P.U. = total ÷ cantidad (promedio si hubo varias facturas o precios). Las filas en rojo son devoluciones netas (notas de crédito mayores que lo facturado).</p>`,1);
  document.querySelectorAll('#vdM [data-m]').forEach(x=>x.onclick=()=>{modo=S.vdModo=x.dataset.m;document.querySelectorAll('#vdM button').forEach(z=>z.classList.toggle('on',z===x));pinta()});
  let t;$('#vdQ').oninput=e=>{clearTimeout(t);t=setTimeout(()=>{q=nz(e.target.value);pinta()},250)};pinta()}
+/* 8-dic (Diego): detalle de lo ENTREGADO en el período, igual que el de unidades vendidas. Fuente: las entregas de los despachos (boletas de SAP). */
+function entDetalle(d1,d2,plF){const b=S.biz,P=b==='P';let modo=S.edModo||'tot',q='';
+ const E=[];recs().forEach(x=>{if(plF&&x.pl!==plF)return;(x.entregas||[]).forEach(e=>{if(!(e.c>0))return;const t=pd(e.fe);if(t<d1||t>d2)return;
+  E.push({f:iso(e.fe),fe:e.fe,h:e.h||'',c:x.cli,p:x.prod,pl:x.pl||'',q:e.c,bol:e.bol||'',placa:e.placa||'',mot:e.mot||'',id:x.id,a:x.ase||'',sap:e.u==='SAP'})})});
+ const pinta=()=>{const L=E.filter(v=>!q||nz(v.c+' '+v.p+' '+v.bol+' '+v.placa+' '+v.mot+' '+v.id).includes(q)),T=modo==='tot',DIA=modo==='dia';
+  let R,head,row,foot,xls;const tq=L.reduce((s,x)=>s+x.q,0),nc=new Set(L.map(x=>x.c)).size,nb=new Set(L.map(x=>x.bol).filter(String)).size;
+  const plS=z=>z==='Tegucigalpa'?'TGU':'SPS';
+  if(DIA){R=L.slice().sort((a,z)=>z.f.localeCompare(a.f)||z.h.localeCompare(a.h));
+   head=`<th>Fecha</th><th>Despacho</th><th>Cliente</th><th>Producto</th>${P?'<th>Planta</th>':''}<th class="num">Cantidad</th><th>Boleta SAP</th><th>Placa · motorista</th>`;
+   row=x=>`<td>${x.fe}${x.h?` <span class="muted">${esc(x.h)}</span>`:''}</td><td><a href="#" onclick="closeModal();detalle('${x.id}');return false"><b>${x.id}</b></a></td><td><b>${esc(x.c)}</b></td><td>${esc(x.p)}</td>${P?`<td>${plS(x.pl)}</td>`:''}<td class="num">${fmt(x.q)}</td><td>${esc(x.bol)}</td><td>${esc(x.placa)}${x.mot?`<br><span class="muted" style="font-size:10.5px">${esc(x.mot)}</span>`:''}</td>`;
+   foot=`<td colspan="${4+(P?1:0)}"><b>Total · ${nc} cliente${nc!==1?'s':''}</b></td><td class="num"><b>${fmt(tq)}</b></td><td colspan="2"><b>${fmt(nb)} boleta${nb!==1?'s':''}</b></td>`;
+   xls=R.map(x=>Object.assign({Fecha:x.fe,Hora:x.h,Despacho:x.id,Cliente:x.c,Asesor:x.a,Producto:x.p},P?{Planta:plS(x.pl)}:{},{Cantidad:x.q,'Boleta SAP':x.bol,Placa:x.placa,Motorista:x.mot}))}
+  else{const g={};L.forEach(v=>{const k=T?v.c:v.c+'|'+v.p+'|'+v.pl;const o=g[k]||(g[k]={c:v.c,p:v.p,pl:v.pl,a:v.a,q:0,bols:new Set(),ps:new Set(),pls:new Set(),u:''});o.q+=v.q;if(v.bol)o.bols.add(v.bol);o.ps.add(v.p);o.pls.add(v.pl);if(!o.u||v.f>o.u)o.u=v.f});
+   R=Object.values(g).sort((a,z)=>z.q-a.q);
+   const pTxt=x=>T?[...x.ps].join(', '):x.p,plT=x=>[...x.pls].map(plS).filter((z,i,a)=>a.indexOf(z)===i).join(' y ');
+   head=`<th>Cliente</th><th>${T?'Productos':'Producto'}</th>${P?'<th>Planta</th>':''}<th class="num">Boletas</th><th class="num">Cantidad</th><th>Última entrega</th><th>Asesor</th>`;
+   row=x=>`<td><b>${esc(x.c)}</b></td><td${T?' class="muted" style="font-size:11.5px"':''}>${esc(pTxt(x))}</td>${P?`<td>${plT(x)}</td>`:''}<td class="num">${fmt(x.bols.size)}</td><td class="num"><b>${fmt(x.q)}</b></td><td>${isoDMY(x.u)}</td><td class="muted">${esc(x.a)}</td>`;
+   foot=`<td colspan="${2+(P?1:0)}"><b>Total · ${nc} cliente${nc!==1?'s':''}</b></td><td class="num"><b>${fmt(nb)}</b></td><td class="num"><b>${fmt(tq)}</b></td><td colspan="2"></td>`;
+   xls=R.map(x=>Object.assign({Cliente:x.c},T?{Productos:pTxt(x)}:{Producto:x.p},P?{Planta:plT(x)}:{},{Boletas:x.bols.size,Cantidad:x.q,'Última entrega':isoDMY(x.u),Asesor:x.a}))}
+  $('#edT').innerHTML=`<thead><tr>${head}</tr></thead><tbody>${R.map(x=>`<tr>${row(x)}</tr>`).join('')||`<tr><td colspan="9" class="empty">Sin entregas${q?' con ese filtro':' en el período'}.</td></tr>`}</tbody><tfoot><tr>${foot}</tr></tfoot>`;
+  $('#edX').onclick=()=>{if(!window.XLSX){toast('No se pudo cargar el generador de Excel');return}const wb=XLSX.utils.book_new();
+   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(xls),'Entregado');
+   XLSX.writeFile(wb,'Despachos_Entregado_'+BIZ[b].n+(plF?'_'+plS(plF):'')+'_'+iso(fd(d1))+'_'+iso(fd(d2))+'.xlsx')}};
+ modal('Unidades entregadas · '+BIZ[b].n+(plF?' · '+plF:''),`<div class="rper" style="margin:-4px 0 10px">Salidas con boleta de SAP del <b>${fd(d1)}</b> al <b>${fd(d2)}</b> · las mismas de Despachos › Ejecutados</div>
+  <div class="tools" style="margin:0 0 10px"><div class="seg" id="edM" style="white-space:nowrap"><button data-m="tot" class="${modo==='tot'?'on':''}">Por cliente</button><button data-m="cli" class="${modo==='cli'?'on':''}">Por cliente y producto</button><button data-m="dia" class="${modo==='dia'?'on':''}">Por boleta</button></div><input id="edQ" placeholder="Buscar cliente, producto, boleta, placa…" style="flex:1;min-width:180px"><button class="btn sec sm" id="edX">Excel</button></div>
+  <div class="tsc" style="max-height:60vh"><table class="rtab vdt" id="edT"></table></div><p class="muted" style="font-size:11px;margin:8px 0 0">La app tiene cargados los despachos de los últimos 45 días: en períodos más largos solo se cuentan esos días.</p>`,1);
+ document.querySelectorAll('#edM [data-m]').forEach(x=>x.onclick=()=>{modo=S.edModo=x.dataset.m;document.querySelectorAll('#edM button').forEach(z=>z.classList.toggle('on',z===x));pinta()});
+ let t;$('#edQ').oninput=e=>{clearTimeout(t);t=setTimeout(()=>{q=nz(e.target.value);pinta()},250)};pinta()}
 function resVend(){const k=S.resP||'mes',[d1,d2]=rangoRes(k),b=S.biz,q=nz(S.resQ||'');pedirVendido(b,iso(fd(d1)));
  return (D['vend'+b]||[]).filter(v=>{const t=pd(fromIso(v.f));return t>=d1&&t<=d2&&(!q||nz(v.c).includes(q)||nz(v.p).includes(q)||nz(v.v).includes(q))})}
 /* Pendientes que quedaron de antes del período (para avisar que existen) */
@@ -211,7 +239,7 @@ function vRes(){const k=S.resP||'mes',[d1,d2]=rangoRes(k),b=S.biz,plF=b==='P'&&S
   <div class="seg rperb">${Object.entries(RESP).map(([kk,v])=>`<button class="${kk===k?'on':''}" data-p="${kk}">${v}</button>`).join('')}</div>
   ${k==='pers'?`<input type="date" id="zD1" value="${iso(fd(d1))}"><input type="date" id="zD2" value="${iso(fd(d2))}">`:''}
   <button class="btn sec sm" id="zX">Excel</button><button class="btn dk sm" id="zF">PDF</button></div></div>
- <div class="rks dsh" style="--n:${cap?7:6}">${kp('Unidades vendidas',fmt(vq),`L ${fmt(Math.round(vl))} sin ISV (SAP) · <u>ver detalle</u>`,'vd clic')}${kp('Entregado',fmt(eq),`${fmt(eb.size)} boleta${eb.size===1?'':'s'} de SAP en el período`,'ok')}${kp('Stock total',fmt(st.tot),'en patio + en curado')}${kp('Comprometido sin entregar',fmt(st.comp),'vendido y programado por entregar','pe')}${kp('Stock disponible',fmt(st.lib),'stock total − comprometido',st.lib<0?'al':'ok')}${kMin}${kOcu}</div>
+ <div class="rks dsh" style="--n:${cap?7:6}">${kp('Unidades vendidas',fmt(vq),`L ${fmt(Math.round(vl))} sin ISV (SAP) · <u>ver detalle</u>`,'vd clic')}${kp('Entregado',fmt(eq),`${fmt(eb.size)} boleta${eb.size===1?'':'s'} de SAP · <u>ver detalle</u>`,'ok ed clic')}${kp('Stock total',fmt(st.tot),'en patio + en curado')}${kp('Comprometido sin entregar',fmt(st.comp),'vendido y programado por entregar','pe')}${kp('Stock disponible',fmt(st.lib),'stock total − comprometido',st.lib<0?'al':'ok')}${kMin}${kOcu}</div>
  <div class="card"><div class="tools" style="margin:0 0 8px"><h3 style="margin:0">Stock por producto <small>corte actual · no depende del período${b==='P'?' · '+(pl==='Ambas'?'ambas plantas':esc(pl)):''}</small></h3></div>
   <div class="tsc"><table class="invt stk dsh">${COLG(6)}<thead><tr><th>Producto</th>${STK_COLS}</tr></thead><tbody>
   ${pri.map(i=>`<tr><td><b>${esc(i.p)}</b></td>${celdasStock(i)}</tr>`).join('')||'<tr><td colspan="7" class="empty">Sin productos.</td></tr>'}
@@ -222,6 +250,7 @@ function vRes(){const k=S.resP||'mes',[d1,d2]=rangoRes(k),b=S.biz,plF=b==='P'&&S
  ['#zD1','#zD2'].forEach((id,n)=>{if($(id))$(id).onchange=e=>{S[n?'resD2':'resD1']=e.target.value;render()}});
  if($('#zAnt'))$('#zAnt').onclick=e=>{e.preventDefault();const f=ant.map(x=>pd(x.f)).sort((a,b)=>a-b)[0];S.resP='pers';S.resD1=iso(fd(f));const y=new Date(d1);y.setDate(y.getDate()-1);S.resD2=iso(fd(y));render()};
  const kv=$('.rk.vd.clic');if(kv){kv.title='Ver cómo se compone lo facturado en SAP';kv.onclick=()=>vendDetalle(V,d1,d2,plF)}
+ const ke=$('.rk.ed.clic');if(ke){ke.title='Ver qué se entregó: cliente, producto, boleta';ke.onclick=()=>entDetalle(d1,d2,plF)}
  const tit='Dashboard de despachos · '+BIZ[b].n+(b==='P'?' · '+pl:'');
  $('#zX').onclick=()=>{if(!window.XLSX){toast('No se pudo cargar el generador de Excel');return}const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([{Indicador:'Unidades vendidas (período)',Valor:vq},{Indicador:'Entregado (período)',Valor:eq},{Indicador:'Stock total',Valor:st.tot},{Indicador:'Comprometido sin entregar',Valor:st.comp},{Indicador:'Stock disponible',Valor:st.lib},{Indicador:'Stock mínimo cubierto',Valor:conMin.length?cub.length+' de '+conMin.length:'—'}].concat(cap?[{Indicador:'Ocupación del patio',Valor:Math.round(ocu*100)+' % ('+st.tot+' de '+cap+')'}]:[])),'Indicadores');
