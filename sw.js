@@ -1,5 +1,5 @@
 // Service worker: permite instalar la app y abrirla rápido. Nunca guarda datos de producción.
-const CACHE = 'produccion-bloques-v33';
+const CACHE = 'produccion-bloques-v34';
 const APP = ['./', 'index.html', 'ruta.html', 'prefabricados.html', 'config.js', 'comun/comun.js', 'comun/navidad.js', 'bloques/bloques.css', 'bloques/imagenes.js', 'bloques/bloques.js', 'despachos/despachos.css', 'despachos/despachos.js', 'prefabricados/prefabricados.css', 'prefabricados/imagenes.js', 'prefabricados/prefabricados.js', 'trituracion.html', 'concreto.html', 'concreto/concreto.css', 'concreto/concreto.js', 'trituracion/trituracion.css', 'trituracion/trituracion.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png', 'icons/favicon-32.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(APP)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
