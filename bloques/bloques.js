@@ -46,7 +46,7 @@ function cambiarTema(){const n=temaActual()==='dark'?'light':'dark';store.set(TH
 const thmBtn=(cls='')=>`<button class="thm ${cls}" id="thm" aria-label="${temaActual()==='dark'?'Cambiar a modo claro':'Cambiar a modo oscuro'}" title="${temaActual()==='dark'?'Modo claro':'Modo oscuro'}">${temaActual()==='dark'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>'}</button>`;
 aplicarTema();
 const DB={};
-function loadDB(){if(ONLINE){for(const k of ['produccion','cortes','noconf','paros','consumos'])DB[k]=(SEED[k]||[]).slice();DB.alertas=(SEED.alertas||[]).slice();DB.solicitudes=(SEED.solicitudes||[]).slice();DB.entradasmp=(SEED.entradasmp||[]).slice();DB.salidas=(SEED.salidas||[]).slice();DB.consap=armarConsap();return}for(const k of ['produccion','cortes','noconf','paros','consumos'])DB[k]=(SEED[k]||[]).map(r=>({...r,migrado:true})).concat(LOCAL[k]||[]);DB.alertas=(LOCAL.alertas||[]).slice();DB.entradasmp=DB.entradasmp||[];DB.salidas=DB.salidas||[];DB.consap=armarConsap()}
+function loadDB(){if(ONLINE){for(const k of ['produccion','cortes','noconf','paros','consumos'])DB[k]=(SEED[k]||[]).slice();DB.alertas=(SEED.alertas||[]).slice();DB.inicios=(SEED.inicios||[]).slice();DB.solicitudes=(SEED.solicitudes||[]).slice();DB.entradasmp=(SEED.entradasmp||[]).slice();DB.salidas=(SEED.salidas||[]).slice();DB.consap=armarConsap();return}for(const k of ['produccion','cortes','noconf','paros','consumos'])DB[k]=(SEED[k]||[]).map(r=>({...r,migrado:true})).concat(LOCAL[k]||[]);DB.alertas=(LOCAL.alertas||[]).slice();DB.entradasmp=DB.entradasmp||[];DB.salidas=DB.salidas||[];DB.consap=armarConsap()}
 function nextId(kind,pre){const n=DB[kind].length+1;return pre+'-'+String(n).padStart(4,'0')}
 async function addRec(kind,rec){if(ONLINE){const j=await api('add',{kind,rec});if(!j.ok){const e=new Error(j.error||'No se pudo guardar');if(j.verif)e.verif=j.verif;throw e}DB[kind].push(j.rec);return j.rec}LOCAL[kind]=LOCAL[kind]||[];LOCAL[kind].push(rec);if(!store.set(LS,LOCAL)){delete rec.fotoData;LOCAL[kind][LOCAL[kind].length-1]=rec;store.set(LS,LOCAL)}DB[kind].push(rec);return rec}
 
@@ -360,6 +360,7 @@ function renderRegistro(){
   document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{if(b.dataset.f==='mpin'){empF={};view='mpin';render();return}if(b.dataset.f==='programa'){view='programa';render();return}if(b.dataset.f==='cierre'){cierreSel=null;cierreTab='pend';view='cierre';render();return}if(b.dataset.f==='prod'&&necesitaVentana()){const t=EQ[S.equipo].turno,f=fechaJornada(t);if(!prodPermitida(f,t)){modalSolicitud(f,t);return}}form={tipo:b.dataset.f,v:{}};view='form';render()});
   document.querySelectorAll('[data-hs]').forEach(b=>b.onclick=()=>{homeSel=b.dataset.hs;renderRegistro()});
   if($('#sos'))$('#sos').onclick=confirmarAviso;
+  if(S.rol==='LIDER'&&S.equipo)setTimeout(preguntarInicio,350);
   pintarAlertas();
 }
 
@@ -789,18 +790,20 @@ function renderRep(){
   const prodTurno=(R,lc)=>{const L=[];R.slice().sort((a,b)=>a.registro.localeCompare(b.registro)).forEach(r=>{const o=L.find(x=>x.p===r.producto);if(o)o.u+=r.unidades;else L.push({p:r.producto,u:r.unidades})});
     if(!L.length&&lc&&lc.producto)L.push({p:lc.producto,u:null});if(!L.length)return '';
     return `<div class="tprod" title="Producto del turno"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M9 7v10M15 7v10"/></svg><span class="l">${L.map(x=>`<span class="it"><b>${esc(PR[x.p]?.nombre||'Producto')}</b>${L.length>1&&x.u!=null?` <small>${fmt(x.u)} u</small>`:''}</span>`).join('<i>→</i>')}</span></div>`};
-  const turnoCard=t=>{const R=P.filter(r=>r.turno===t),X=VT[t],v=X.v,u=X.u,ix=X.teo?X.cy/X.teo:0,pq=R.length?null:parado(t);
+  const iniT=t=>(DB.inicios||[]).filter(r=>r.fecha===repDia&&r.turno===t).sort((a,b)=>a.registro.localeCompare(b.registro)).pop();
+  const iniLinea=i=>`<div class="tprod" title="Lo que el líder indicó al iniciar el turno"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M9 7v10M15 7v10"/></svg><span class="l"><span class="it"><b>${esc(i.producto?(PR[i.producto]?.nombre||'Producto'):i.actividad)}</b> <small>al inicio · ${amTxt(i.hora)}</small></span></span></div>`;
+  const turnoCard=t=>{const R=P.filter(r=>r.turno===t),X=VT[t],v=X.v,u=X.u,ix=X.teo?X.cy/X.teo:0,pq=R.length?null:parado(t),it=R.length||X.vivo?null:iniT(t);
     const lc=X.lc,pa=PA.filter(r=>r.turno===t).reduce((s,r)=>s+r.minutos,0);
     const gRot=()=>{const p0=repDia.split('-').map(Number),s0=new Date(p0[0],p0[1]-1,p0[2],{A:6,B:14,C:22}[t]);return Object.keys(EQ).find(id=>turnoRot(id,s0)===t)};
-    const gid=(R[0]||lc||PA.find(r=>r.turno===t)||{}).equipo||(pq&&pq.prol?gRot():pq&&pq.equipo);const [c3,l3]=nivel(ix),pc=v/metaT;
+    const gid=(R[0]||lc||PA.find(r=>r.turno===t)||it||{}).equipo||(pq&&pq.prol?gRot():pq&&pq.equipo);const [c3,l3]=nivel(ix),pc=v/metaT;
     return `<section class="card s4 tcard"><div class="th"><div><b>${TURNOS[t].lbl.split(' · ')[0]}</b><div class="note">${TURNOS[t].lbl.split(' · ')[1]}</div></div>${gid?teamChip(gid):''}</div>
-     ${prodTurno(R,X.vivo?lc:null)}
+     ${it?iniLinea(it):prodTurno(R,X.vivo?lc:null)}
      ${pq&&X.vivo?pilParo(pq):X.vivo?`<span class="pill blue" style="align-self:flex-start">En curso · según corte de las ${lc.hora}</span>`:''}
      ${R.length||X.vivo?`<div class="big num">${fmt(v)} <span class="note" style="font-size:13px;font-weight:500">de ${fmt(metaT)}</span></div>
      <div class="bar" style="height:10px"><i style="width:${Math.min(100,pc*100)}%;background:var(--${scaleCol(pc)})"></i></div>
      <div class="kv num"><div><b style="color:var(--${c3})">${pct(ix,1)}</b>Índice · ${(s=>s[0].toUpperCase()+s.slice(1))(l3.replace('Rendimiento ',''))}</div><div><b>${fmt(u)}</b>Unidades producidas${X.vivo?' (al corte)':''}</div>
      <div><b>${fmt(X.cy)} <span style="font-weight:400">· ${cpmTxt(X)}/min</span></b>Ciclos${X.vivo?' (al corte)':''} · prom. por minuto${soloSin()?' sin paros':''}</div><div><b>${pa} min</b>Paros</div></div>`:
-     `${pq?pilParo(pq):`<span class="pill ${estadoT(t)[0]}" style="align-self:flex-start">${estadoT(t)[1]}</span>`}<div class="kv num"><div><b>–</b>Ciclos · prom. por minuto</div><div><b>${pa} min</b>Paros</div></div>`}</section>`};
+     `${pq?pilParo(pq):`<span class="pill ${estadoT(t)[0]}" style="align-self:flex-start">${it&&/sin cortes/.test(estadoT(t)[1])?'En curso · todavía sin cortes':estadoT(t)[1]}</span>`}<div class="kv num"><div><b>–</b>Ciclos · prom. por minuto</div><div><b>${pa} min</b>Paros</div></div>`}</section>`};
   m.innerHTML=`<div class="rep">
    <div class="dnav"><button id="dprev" ${prev?'':'disabled'} aria-label="Día anterior">‹</button><select id="dsel" aria-label="Fecha del reporte">${dias.slice().reverse().map(d=>`<option value="${d}" ${d===repDia?'selected':''}>${['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'][new Date(d+'T12:00').getDay()]} ${dmy(d)}</option>`).join('')}</select><button id="dnext" ${next?'':'disabled'} aria-label="Día siguiente">›</button>
     <span style="margin-left:auto;display:flex;gap:8px">${can('bd')?'<button class="btn small ghost" id="xlsd">Descargar Excel del día</button>':''}</span></div>
@@ -938,6 +941,37 @@ function renderProgramados(){const m=$('#main'),ahora=stamp();
     $('#pfOk').onclick=async()=>{const fin=tsOf($('#pfD').value,$('#pfH').value);if(!fin){toast('Escriba la fecha y la hora.');return}if(fin<=a.registro){toast('El fin debe ser después del inicio.');return}
       if(await llamar('finProg',{id:a.id,fin},$('#pfOk'),fin<=stamp()?'Paro terminado. Se registró hasta las '+amTxt(fin.slice(11))+'.':'Hora de fin guardada.')){md.hidden=true;renderProgramados()}}});
 }
+/* ===================== Inicio de turno (11-dic-2026) =====================
+   Si el líder entra entre 30 min antes y 1 hora después del inicio de su turno, la app le pregunta con qué inician.
+   Si no entra en ese rato, todo sigue igual: el primer corte o la producción dicen qué se está haciendo. */
+function turnoPorIniciar(){if(!S||S.rol!=='LIDER'||!S.equipo||!EQ[S.equipo])return null;const t=EQ[S.equipo].turno,st={A:6,B:14,C:22}[t];
+  const ahora=new Date(),hoy=new Date(ahora);hoy.setHours(st,0,0,0);
+  const cand=[hoy,new Date(hoy.getTime()-864e5),new Date(hoy.getTime()+864e5)].find(s0=>ahora>=s0.getTime()-30*60e3&&ahora<=s0.getTime()+60*60e3);
+  if(!cand)return null;const fecha=iso(cand),eq=S.equipo;
+  if(prolActivo())return null; // planta parada o en paro programado
+  const ya=[...(DB.inicios||[]),...DB.cortes,...DB.produccion].some(r=>r.fecha===fecha&&r.turno===t&&r.equipo===eq);
+  return ya?null:{fecha,turno:t,eq}}
+let iniVistos=new Set();
+function preguntarInicio(){const x=turnoPorIniciar();if(!x)return;const k=x.fecha+x.turno;if(iniVistos.has(k)||store.get('ini_'+k))return;const md=$('#modal');if(!md.hidden)return;iniVistos.add(k);
+  let modo='prod';
+  md.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="itT" style="text-align:left"><h2 id="itT" style="text-align:center">¿Con qué inician el Turno ${x.turno}?</h2>
+   <p style="text-align:center">Así jefatura y gerencia saben qué están haciendo desde el inicio, aunque todavía no hayan hecho el primer corte.</p>
+   <div class="choice-grid" id="itM" style="margin-bottom:12px"><button type="button" class="choice" data-v="prod" aria-pressed="true">Producción<small>Elija el producto</small></button><button type="button" class="choice" data-v="otra" aria-pressed="false">Otra actividad<small>Limpieza, cambio de molde…</small></button></div>
+   <div class="field" id="itPF"><label for="itP">Producto</label><select class="in-ctl" id="itP">${prodOptions(ultimoProductoEq(x.eq))}</select></div>
+   <div class="field" id="itAF" hidden><label for="itA">¿Qué van a hacer?</label><input class="in-ctl" id="itA" type="text" autocomplete="off" placeholder="Ej. limpieza de moldes y cambio a adoquín"></div>
+   <button class="btn primary" id="itOk">Guardar</button><button class="btn ghost" id="itNo" style="margin-top:8px">Ahora no</button></div>`;
+  md.hidden=false;md.onclick=null;
+  $('#itM').onclick=e=>{const b=e.target.closest('.choice');if(!b)return;modo=b.dataset.v;$('#itM').querySelectorAll('.choice').forEach(c=>c.setAttribute('aria-pressed',c===b));$('#itPF').hidden=modo!=='prod';$('#itAF').hidden=modo==='prod'};
+  $('#itNo').onclick=()=>{md.hidden=true;store.set('ini_'+k,1)};
+  $('#itOk').onclick=async()=>{const producto=modo==='prod'?$('#itP').value:'',actividad=modo==='otra'?$('#itA').value.trim():'';
+    if(modo==='prod'&&!producto){toast('Elija el producto.');return}if(modo==='otra'&&actividad.length<3){toast('Escriba qué van a hacer.');return}
+    const b=$('#itOk');b.disabled=true;b.textContent='Guardando…';
+    try{const rec={fecha:x.fecha,turno:x.turno,equipo:x.eq,producto,actividad};
+      if(ONLINE){const j=await api('inicioTurno',{rec});if(!j.ok)throw new Error(j.error||'No se pudo guardar');DB.inicios=j.inicios}
+      else{(DB.inicios=DB.inicios||[]).push({id:'IT-'+Date.now(),registro:stamp(),hora:nowHM(),...rec,usuario:S.u})}
+      store.set('ini_'+k,1);md.hidden=true;toast('Listo. Ya aparece en el reporte del día.')}
+    catch(e){b.disabled=false;b.textContent='Guardar';if(e.message!=='sesion')toast(e.message==='red'?'Sin conexión. Intente de nuevo.':e.message)}}}
+function ultimoProductoEq(eq){const L=[...DB.cortes,...DB.produccion].filter(r=>r.equipo===eq&&r.producto).sort((a,b)=>a.registro.localeCompare(b.registro));return L.length?L[L.length-1].producto:''}
 /* ===================== Producción solo en la última hora del turno (o con autorización) ===================== */
 const PROD_ANTES=60,PROD_DESPUES=60,SOLVISTAS=new Set();let solPrimera=true;
 const necesitaVentana=()=>!!S&&S.rol==='LIDER'&&ONLINE;
@@ -991,7 +1025,7 @@ function pintarClasificar(){if(!S)return;let box=$('#clasif');const a=$('#solic'
     try{const j=await api('clasificarParo',{id,causa:c});if(!j.ok)throw new Error(j.error||'error');DB.clasificar=j.clasificar;const p=DB.paros.find(x=>x.id===id);if(p)p.causaRev=j.causaRev;toast(`${id}: causa guardada como «${CA[c].nombre}».`);pintarClasificar();if(view==='rep'||view==='dash')render()}
     catch(e){b.disabled=false;if(e.message!=='sesion')toast('No se pudo guardar. Intente de nuevo.')}})}
 const PAROREP=a=>DB.paros.some(p=>p.equipo===a.equipo&&p.registro>=a.registro);
-async function refrescarAlertas(){if(!ONLINE||!S||!(can('aviso')||can('alerta')||can('autoriza')))return;try{const j=await api('alertas');if(j.ok){DB.alertas=j.alertas;if(j.solicitudes)DB.solicitudes=j.solicitudes;if(j.clasificar)DB.clasificar=j.clasificar;pintarAlertas()}}catch(e){}}
+async function refrescarAlertas(){if(!ONLINE||!S||!(can('aviso')||can('alerta')||can('autoriza')))return;try{const j=await api('alertas');if(j.ok){DB.alertas=j.alertas;if(j.inicios)DB.inicios=j.inicios;if(j.solicitudes)DB.solicitudes=j.solicitudes;if(j.clasificar)DB.clasificar=j.clasificar;pintarAlertas()}}catch(e){}}
 setInterval(()=>{if(document.visibilityState==='visible')refrescarAlertas()},45000);
 
 /* Recordatorio de corte para líderes: 3 cortes por turno, a las 2, 4 y 6 h del inicio; aviso desde 10 min antes */
