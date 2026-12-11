@@ -122,7 +122,10 @@ const plTxt=()=>PL||'Ambas plantas';
 /* Rendimiento por día de un producto en una planta ('' = suma de las plantas). 0 = sin dato */
 const rendDe=(c,pl)=>!c||!c.rend?0:pl?(c.rend[pl]||0):Object.values(c.rend).reduce((s,v)=>s+v,0);
 /* Capacidad con fecha de vigencia (hoja «Capacidades», 30-nov): la última fila con «Desde» ≤ fecha; si no hay, la del catálogo. pl '' = suma de plantas */
-const capDe=(c,pl,f)=>{if(!c)return 0;if(!pl)return(D.plantas||[]).reduce((s,p)=>s+capDe(c,p,f),0);const h=(c.rh||[]).filter(x=>x.pl===pl&&(!f||x.d<=f));return h.length?h[h.length-1].v:((c.rend||{})[pl]||0)};
+const capFila=(c,pl,f)=>{const h=(c.rh||[]).filter(x=>x.pl===pl&&(!f||x.d<=f));return h.length?h[h.length-1]:null};
+/* 11-dic: los sábados se usa «Capacidad sábado» de la fila vigente si tiene valor */
+const capDe=(c,pl,f)=>{if(!c)return 0;if(!pl)return(D.plantas||[]).reduce((s,p)=>s+capDe(c,p,f),0);const x=capFila(c,pl,f);if(!x)return(c.rend||{})[pl]||0;return f&&x.s>0&&dOf(f).getDay()===6?x.s:x.v};
+const capSabTxt=(c,pl,f)=>{const x=pl&&c?capFila(c,pl,f):null;return x&&x.s>0&&x.s!==x.v?` · sábados ${fmt(x.s)}`:''};
 /* Inventario cubierto (stock mínimo de Despachos, 30-nov): foto guardada de ese día; si no hay, el inventario de hoy */
 const cubInfo=(id,pl)=>((D.inv||{})[pl]||{})[id]||null;
 function cubEn(id,pl,f,src){src=src||D;const M=CATM();if(!pl){const ps=D.plantas.filter(p=>capDe(M[id],p,f)>0);return ps.length>0&&ps.every(p=>cubEn(id,p,f,src))}
@@ -192,7 +195,7 @@ function formProd(){
     fams.sort((a,b)=>a.ins-b.ins);
     $('#fams').innerHTML=fams.map(g=>{const t=suma(g.it.map(c=>({q:vals[c.id]||0})));
       return`<details class="fam" ${t?'open':''}><summary>${esc(g.f)}<span class="n">${g.ins?'insumo · no suma':t?fmt(t)+' piezas':'—'}</span><span class="chev">▾</span></summary>
-      ${g.it.map(c=>`<div class="prow ${vals[c.id]?'has':''}"><div><b>${esc(c.n)}</b>${capDe(c,pl,D.hoy)?`<small>Capacidad: ${fmt(capDe(c,pl,D.hoy))} por día</small>`:''}</div><input class="in-ctl num" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="0" value="${vals[c.id]||''}" data-p="${c.id}" data-ins="${c.ins?1:0}" aria-label="${esc(c.n)}"></div>`).join('')}</details>`}).join('');
+      ${g.it.map(c=>`<div class="prow ${vals[c.id]?'has':''}"><div><b>${esc(c.n)}</b>${capDe(c,pl,D.hoy)?`<small>Capacidad: ${fmt(capDe(c,pl,addD(D.hoy,dOf(D.hoy).getDay()===6?-1:0)))} por día${capSabTxt(c,pl,D.hoy)}</small>`:''}</div><input class="in-ctl num" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="0" value="${vals[c.id]||''}" data-p="${c.id}" data-ins="${c.ins?1:0}" aria-label="${esc(c.n)}"></div>`).join('')}</details>`}).join('');
     document.querySelectorAll('[data-p]').forEach(i=>i.oninput=()=>{i.value=i.value.replace(/[^0-9]/g,'');rec()});rec()};
   const rec=()=>{let t=0,k=0;document.querySelectorAll('[data-p]').forEach(i=>{const v=+i.value||0;i.closest('.prow').classList.toggle('has',v>0);if(i.dataset.ins==='0'){t+=v;if(v)k++}});
     $('#tot').textContent=fmt(t)+' piezas';$('#totk').textContent=`Total del día · ${k} producto${k===1?'':'s'}`};
