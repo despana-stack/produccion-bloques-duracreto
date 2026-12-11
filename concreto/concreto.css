@@ -671,3 +671,18 @@ tr.cero td{opacity:.55}
 .avb i{position:absolute;left:0;top:0;bottom:0;border-radius:7px}
 .avb i.pr{opacity:.32}
 .avb em{position:absolute;top:-4px;bottom:-4px;width:2.5px;margin-left:-1px;background:var(--fg);border-radius:1px}
+
+/* Tipo de diseño A · B · C (11-dic) */
+.tpo{display:inline-grid;place-items:center;min-width:28px;height:24px;padding:0 8px;border-radius:999px;font-weight:800;font-size:13px;border:1.5px solid currentColor}
+.tpoA{color:#1F6FD1}.tpoB{color:#7A52C7}.tpoC{color:#C2692B}
+.tpo.tpoP{border-style:dashed;color:var(--muted);font-weight:600;font-size:12px}
+.tpl{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.tpc{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--surface)}
+.tpc.env{opacity:.5}
+.tpi{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 260px}
+.tpi b{font-size:15px}
+.tpb{display:flex;gap:8px}
+.tpb button{width:54px;height:48px;border-radius:12px;border:2px solid currentColor;background:transparent;font:inherit;font-size:20px;font-weight:800;cursor:pointer}
+.tpb button:hover:not(:disabled){background:color-mix(in srgb,currentColor 14%,transparent)}
+.tpb button:disabled{cursor:default}
+@media (max-width:560px){.tpb{width:100%}.tpb button{flex:1}}
