@@ -46,7 +46,7 @@ function aplicarNeg(b,j){
  D[b]=j.despachos.map(conv);AUT[b]=j.autorizaciones||[];CFG=Object.assign(CFG,j.cfg||{});
  const c=j.cat;D['cap'+b]=c.capacidades;D['prod'+b]=c.productos.map(p=>p.p);D['inv'+b]=j.inventario.items;D['capPatio'+b]=+j.inventario.capPatio||0;D['mov'+b]=j.movimientos||[];D.conteo[b]=j.inventario.conteo||'';
  if(b==='P'){D.conteosP=j.inventario.conteos||{};D.miPl=j.planta||'';D.P.forEach(x=>{if(!x.pl)x.pl='San Pedro Sula'});D.avisoMin=!!j.avisoMin}
- D['ped'+b]=(j.pedidos||[]).map(x=>Object.assign(x,{fd:isoDMY(x.f)}));D['vend'+b]=vendDe(j.vendido);D['vendDesde'+b]=(j.vendido&&j.vendido.desde)||'';if(j.sapHora)D.sapHora=j.sapHora;if(j.sapDesde)D.sapDesde=j.sapDesde;D['rev'+b]=j.revisar||[];D.bolDesde=j.bolDesde||'';D.bolHora=j.bolHora||'';D.sapExacto=!!j.sapExacto;(D.pedPuede=D.pedPuede||{})[b]=!!j.puedePedido;
+ D['ped'+b]=(j.pedidos||[]).map(x=>Object.assign(x,{fd:isoDMY(x.f)}));D['vend'+b]=vendDe(j.vendido);D['vendDesde'+b]=(j.vendido&&j.vendido.desde)||'';if(j.sapHora)D.sapHora=j.sapHora;if(j.sapDesde)D.sapDesde=j.sapDesde;D['rev'+b]=j.revisar||[];D.bolDesde=j.bolDesde||'';if(j.destinos)D.destinos=j.destinos;D.bolHora=j.bolHora||'';D.sapExacto=!!j.sapExacto;(D.pedPuede=D.pedPuede||{})[b]=!!j.puedePedido;
  if(b==='B')D.prodD=(j.inventario.produccion||[]).map(p=>({f:isoDMY(p.f),p:p.p,u:p.u}));D['prodDia'+b]=(j.inventario.produccion||[]).map(p=>({f:p.f,p:p.p,u:+p.u||0,pl:p.pl||''}));
  D.cli=c.clientes.map(k=>Object.assign({},k,{b:letras(k.b),k:0}));D.eqs=c.equipos;D.cau=c.causas;D.bit=c.bitacora||[];
  ASES=c.asesores.map(a=>({n:a.n,act:a.act}));
@@ -172,7 +172,7 @@ function vendDetalle(V,d1,d2,plF){const b=S.biz,P=b==='P';let modo=S.vdModo==='p
  let t;$('#vdQ').oninput=e=>{clearTimeout(t);t=setTimeout(()=>{q=nz(e.target.value);pinta()},250)};pinta()}
 /* 8-dic (Diego): detalle de lo ENTREGADO en el período, igual que el de unidades vendidas: «Por cliente» y «Por producto». Fuente: las entregas de los despachos (boletas de SAP). */
 function entDetalle(d1,d2,plF){const b=S.biz,P=b==='P';let modo=S.edModo==='prd'?'prd':'tot',q='';
- const E=[];recs().forEach(x=>{if(plF&&x.pl!==plF)return;(x.entregas||[]).forEach(e=>{if(!(e.c>0))return;const t=pd(e.fe);if(t<d1||t>d2)return;
+ const E=[];recs().forEach(x=>{if((plF&&x.pl!==plF)||x.tipo==='Traslado')return;(x.entregas||[]).forEach(e=>{if(!(e.c>0))return;const t=pd(e.fe);if(t<d1||t>d2)return;
   E.push({f:iso(e.fe),fe:e.fe,c:x.cli,p:x.prod,pl:x.pl||'',q:e.c,bol:e.bol||'',placa:e.placa||'',mot:e.mot||'',id:x.id,a:x.ase||''})})});
  const plS=z=>z==='Tegucigalpa'?'TGU':'SPS';
  const pinta=()=>{const L=E.filter(v=>!q||nz(v.c+' '+v.p+' '+v.bol+' '+v.placa+' '+v.mot+' '+v.id).includes(q)),T=modo==='tot';
@@ -202,7 +202,7 @@ function rendDatos(d1,d2,plF,V){const b=S.biz,h=pd(TODAY);let fin=new Date(+d2>+
  const i2=iso(fd(fin)),i1=iso(fd(d1)),g={},o=p=>{p=baseDe(p);return g[p]||(g[p]={p,pr:0,v:0,e:0})};
  (D['prodDia'+b]||[]).forEach(x=>{if(x.f<i1||x.f>i2||(plF&&x.pl!==plF))return;o(x.p).pr+=x.u});
  V.forEach(v=>{if(v.f>i2)return;o(v.p).v+=v.q});
- recs().forEach(x=>{if(plF&&x.pl!==plF)return;(x.entregas||[]).forEach(e=>{if(!(e.c>0))return;const t=pd(e.fe);if(t<d1||t>fin)return;o(x.prod).e+=e.c})});
+ recs().forEach(x=>{if((plF&&x.pl!==plF)||x.tipo==='Traslado')return;(x.entregas||[]).forEach(e=>{if(!(e.c>0))return;const t=pd(e.fe);if(t<d1||t>fin)return;o(x.prod).e+=e.c})});
  const L=Object.values(g).filter(x=>x.pr||x.v||x.e).sort((a,z)=>z.v-a.v||z.pr-a.pr),T=L.reduce((s,x)=>({pr:s.pr+x.pr,v:s.v+x.v,e:s.e+x.e}),{pr:0,v:0,e:0});
  const viejo=n=>{const y=pd(TODAY);y.setDate(y.getDate()-n);return +d1<+y};
  return {L,T,dias,d1,fin,hoyFuera:+fin<+h&&+d2>=+h,sinProd:viejo(60),sinEnt:viejo(45)}}
@@ -254,7 +254,7 @@ function vRes(){const k=S.resP||'mes',[d1,d2]=rangoRes(k),b=S.biz,plF=b==='P'&&S
 /* 30-nov: el filtro de planta (SPS / TGU / Ambas) aplica a todo el Dashboard: vendido, detalle, indicadores, tabla y pendientes */
  const V=resVend().filter(v=>!plF||v.pl===plF),vq=V.reduce((s,v)=>s+v.q,0),vl=V.reduce((s,v)=>s+v.l,0);
  /* 6-dic (Diego): entregado en el período = lo que salió con boleta (las entregas de los despachos), con el mismo filtro de planta */
- let eq=0,eb=new Set();recs().forEach(x=>{if(plF&&x.pl!==plF)return;(x.entregas||[]).forEach(e=>{if(!(e.c>0))return;const t=pd(e.fe);if(t>=d1&&t<=d2){eq+=e.c;if(e.bol)eb.add(e.bol)}})});
+ let eq=0,eb=new Set();recs().forEach(x=>{if((plF&&x.pl!==plF)||x.tipo==='Traslado')return;(x.entregas||[]).forEach(e=>{if(!(e.c>0))return;const t=pd(e.fe);if(t>=d1&&t<=d2){eq+=e.c;if(e.bol)eb.add(e.bol)}})});
  const REND=rendDatos(d1,d2,plF,V);
  const kp=(l,v,s,c,x)=>`<div class="rk ${c||''}"><span>${l}</span><b>${v}</b><small>${s}</small>${x||''}</div>`;
  /* 30-nov (gerencia): indicadores = la tabla de stock totalizada + lo vendido + mínimo cubierto + ocupación del patio */
@@ -527,20 +527,21 @@ function causas(f){const g={};recs().filter(x=>x.f===f&&x.causa).forEach(x=>g[x.
  return a.map(([c,n])=>`<div class="hbar" style="grid-template-columns:150px 1fr 26px"><span>${c}</span><div class="bar"><i style="width:${n/m*100}%;background:var(--tx)"></i></div><span class="num">${n}</span></div>`).join('')}
 function detalle(id){if(enCurso(id))return;const x=recs().find(x=>x.id===id);
  modal(`${x.id} · ${esc(x.cli)}`,`${S.user.rol==='CALIDAD'&&x.cal?`<p><button class="btn sec sm" onclick="reciboCal('${x.id}')">Comprobante de calidad</button></p>`:''}<div class="info"><span>Fecha: <b>${x.f} ${x.h}</b></span><span>Estatus: ${st(x)}</span><span>Asesor: <b>${esc(x.ase)}</b></span><span>Producto: <b>${x.prod}</b></span><span>Programado: <b>${fmt(x.cant)}</b></span><span>Entregado: <b>${fmt(x.ent)}</b> · saldo <b>${fmt(saldo(x))}</b></span><span>Transporte: ${trTxt(x)}</span>${x.causa?`<span>Causa: <b>${esc(x.causa)}</b>${respCausa(x.causa)?` <span class="muted">(${esc(respCausa(x.causa))})</span>`:''}</span>`:''}</div>
+ ${['ADMIN','PROGRAMADOR'].includes(S.user.rol)&&abierto(x)&&!esTmp(x.id)?`<p style="margin:8px 0"><button class="btn sec sm" onclick="closeModal();editarProg('${x.id}')">✎ Editar programación</button></p>`:''}
  ${['ADMIN','PROGRAMADOR'].includes(S.user.rol)&&x.ent<x.cant&&pd(x.f)<=pd(TODAY)?`<div class="fld" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><div style="flex:1;min-width:220px"><label>Causa del incumplimiento</label><select id="dCau"><option value="">— Sin causa —</option>${(D.cau||[]).map(c=>`<option value="${esc(c.c)}" ${c.c===x.causa?'selected':''}>${esc(c.c)} · ${esc(c.r)}</option>`).join('')}${x.causa&&!(D.cau||[]).some(c=>c.c===x.causa)?`<option selected value="${esc(x.causa)}">${esc(x.causa)}</option>`:''}</select></div><button class="btn dk sm" onclick="guardarCausa('${x.id}')">Guardar causa</button></div>`:''}
  ${x.cal?`<p style="font-size:12px"><b>Calidad:</b> ${x.cal.ok?'✔ Conforme':'✕ No conforme'} · ${x.cal.u} · ${x.cal.h} · ${esc(x.cal.nota)}</p>`:''}
  ${x.entregas.length?'<table><tr><th>Hora</th><th class="num">Cant.</th><th>Equipo</th><th>Motorista</th><th>Boleta SAP</th><th>Registró</th><th></th></tr>'+x.entregas.map((e,i)=>`<tr><td>${e.h}</td><td class="num">${fmt(e.c)}</td><td>${e.eq||e.placa||'—'}</td><td>${esc(e.mot)}</td><td>${e.bol||'—'}</td><td>${esc(e.u)}</td><td style="white-space:nowrap"><button class="btn sec sm" onclick="recibo('${x.id}',${i})">Comprobante</button>${e.foto&&/^http/.test(e.foto)?` <a class="btn sec sm" target="_blank" href="${esc(e.foto)}">Foto</a>`:''}</td></tr>`).join('')+'</table>':'<p class="muted">Aún sin entregas registradas.</p>'}`)}
 
 /* ========== PROGRAMACIÓN (Fernando) ========== */
 function vProg(){
- $('#main').innerHTML=`<div class="tools"><button class="btn" onclick="formProg()">+ Nueva programación</button>
+ $('#main').innerHTML=`<div class="tools"><button class="btn" onclick="formProg()">+ Nueva programación</button><button class="btn sec" onclick="formProg({tras:true})" title="Envío a otra planta o sucursal de Duracreto">⇄ Programar traslado</button>
  <div class="datebar"><button class="btn sec sm" onclick="goDay(-1)">◀</button><input type="date" id="pDate" value="${iso(S.date)}" onchange="S.date=fromIso(this.value);render()"><button class="btn sec sm" onclick="goDay(1)">▶</button></div>
  <select id="pAse"><option value="">Todos los asesores</option>${ASES.map(a=>`<option>${esc(a.n)}</option>`).join('')}</select>
  <input id="pTxt" placeholder="Buscar cliente…"><span class="sp"></span><button class="btn sec" onclick="reporteProg(S.date)">⬇ Reporte del día (PDF)</button></div>
  <div class="card"><h3 style="text-transform:capitalize">${largo(S.date)}<small>${BIZ[S.biz].n}</small></h3><div id="pT"></div></div>
  <p class="muted" style="font-size:11.5px">Fernando programa (cliente, asesor, producto, cantidad, fecha, hora y tipo de transporte). Motorista, equipo, boleta, notas y foto los llenan los despachadores al <b>ejecutar</b> el despacho.</p>`;
  const draw=()=>{const a=$('#pAse').value,t=$('#pTxt').value.toLowerCase();const r=recs().filter(x=>x.f===S.date&&(!a||x.ase===a)&&(!t||x.cli.toLowerCase().includes(t))).sort((a,b)=>a.h.localeCompare(b.h));
-  $('#pT').innerHTML=r.length?'<div class="tsc"><table><tr><th>ID</th><th>Hora</th><th>Cliente</th><th>Asesor</th><th>Producto</th><th class="num">Programado</th><th class="num">Entregado</th><th class="num">Saldo</th><th>Transporte</th><th>Estatus</th><th></th></tr>'+r.map(x=>`<tr class="cl" onclick="detalle('${x.id}')"><td class="muted">${x.id}${x.grp?'<br><span class="tag">viaje '+x.grp+'</span>':''}</td><td>${x.h}</td><td><b>${esc(x.cli)}</b></td><td>${esc(x.ase)}</td><td>${x.prod}</td><td class="num">${fmt(x.cant)}</td><td class="num">${x.ent?fmt(x.ent):'—'}</td><td class="num">${saldo(x)?fmt(saldo(x)):'—'}</td><td>${trTxt(x)}</td><td>${st(x)}</td><td>${x.entregas.length?'':`<button class="btn sec sm" title="Eliminar programación" onclick="event.stopPropagation();eliminar('${x.id}')">🗑 Eliminar</button>`}</td></tr>`).join('')+`<tr><td colspan="5"><b>Total</b></td><td class="num"><b>${fmt(r.reduce((s,x)=>s+x.cant,0))}</b></td><td class="num"><b>${fmt(r.reduce((s,x)=>s+x.ent,0))}</b></td><td colspan="4"></td></tr></table></div>`:'<div class="empty">Nada programado este día.</div>'};
+  $('#pT').innerHTML=r.length?'<div class="tsc"><table><tr><th>ID</th><th>Hora</th><th>Cliente</th><th>Asesor</th><th>Producto</th><th class="num">Programado</th><th class="num">Entregado</th><th class="num">Saldo</th><th>Transporte</th><th>Estatus</th><th></th></tr>'+r.map(x=>`<tr class="cl" onclick="detalle('${x.id}')"><td class="muted">${x.id}${x.grp?'<br><span class="tag">viaje '+x.grp+'</span>':''}</td><td>${x.h}</td><td><b>${esc(x.cli)}</b></td><td>${esc(x.ase)}</td><td>${x.prod}</td><td class="num">${fmt(x.cant)}</td><td class="num">${x.ent?fmt(x.ent):'—'}</td><td class="num">${saldo(x)?fmt(saldo(x)):'—'}</td><td>${trTxt(x)}</td><td>${st(x)}</td><td style="white-space:nowrap">${abierto(x)&&!esTmp(x.id)?`<button class="btn sec sm" title="Editar programación" onclick="event.stopPropagation();editarProg('${x.id}')">✎ Editar</button> `:''}${x.entregas.length?'':`<button class="btn sec sm" title="Eliminar programación" onclick="event.stopPropagation();eliminar('${x.id}')">🗑 Eliminar</button>`}</td></tr>`).join('')+`<tr><td colspan="5"><b>Total</b></td><td class="num"><b>${fmt(r.reduce((s,x)=>s+x.cant,0))}</b></td><td class="num"><b>${fmt(r.reduce((s,x)=>s+x.ent,0))}</b></td><td colspan="4"></td></tr></table></div>`:'<div class="empty">Nada programado este día.</div>'};
  $('#pAse').onchange=draw;$('#pTxt').oninput=draw;draw()}
 const nz=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]/g,'');
 /* Varios productos en una misma programación (23-nov, Fernando): cada línea es un producto con su cantidad (y su tapa); comparten cliente, fecha, hora y transporte. */
@@ -548,12 +549,12 @@ function lineaProg(idP,idC,prod,cant,n){return `<div class="pline" id="${idP}Ln"
 document.head.insertAdjacentHTML('beforeend','<style>.pline+.pline{border-top:1px dashed #cfd2c8;padding-top:10px}.plhd{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;margin-bottom:4px}</style>');
 function formProg(pre){
  const prods_=prods();const F=Object.assign({f:addD(TODAY,1),h:'07:00',tr:'P',eqT:S.biz==='B'?'Rastra 2 ejes':'Rastra',prod:prods_.includes('Bloque 6"')?'Bloque 6"':prods_[0],cant:S.biz==='B'?3400:16,cli:'',ase:'',tipo:''},pre||{});
- modal((F.reprogDe?'Reprogramar saldo de '+F.reprogDe:'Nueva programación')+' · '+BIZ[S.biz].n,`
- ${!F.reprogDe&&pedActivos().length?`<div class="fld"><label>Programar desde un pedido <span class="muted" style="font-weight:400">(opcional · usa lo que ya está apartado)</span></label><select id="fPed"><option value="">— Programación normal —</option>${pedActivos().map(x=>`<option value="${x.id}" ${x.id===F.pedido?'selected':''}>${pedLbl(x)} · ${esc(x.cli)} · ${esc(x.prod)} · por programar ${fmt(x.porProg)}${S.biz==='P'?' · '+(x.pl==='Tegucigalpa'?'TGU':'SPS'):''}</option>`).join('')}</select></div>`:''}
+ modal((F.reprogDe?'Reprogramar saldo de '+F.reprogDe:F.tras?'Programar traslado':'Nueva programación')+' · '+BIZ[S.biz].n,`
+ ${!F.reprogDe&&!F.tras&&pedActivos().length?`<div class="fld auto"><label>Programar desde un pedido <span class="muted" style="font-weight:400">(opcional · usa lo que ya está apartado)</span></label>${F.pedido&&pedidos().find(z=>z.id===F.pedido)?`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--soft);border-radius:8px;padding:7px 10px"><span style="flex:1;min-width:200px">${pedTxt(pedidos().find(z=>z.id===F.pedido))}</span><button type="button" class="btn sec sm" id="fPedX">✕ Quitar pedido</button></div>`:`<input id="fPedQ" autocomplete="off" placeholder="Escribe el cliente, n.º de pedido o factura, o el producto…"><div class="sug" id="fPedSug"></div><div class="h">${fmt(pedActivos().length)} pedidos activos. Déjalo vacío para una programación normal.</div>`}</div>`:''}
  ${S.biz==='P'?`<div class="fld"><label>Planta de donde sale <span class="muted" style="font-weight:400">(el inventario y el calendario son de esa planta)</span></label><div class="seg" id="fPlSeg">${PLANTAS.map(k=>`<button type="button" data-pl="${k}" class="${k===(F.planta||D.miPl||'San Pedro Sula')?'on':''}">${k==='Tegucigalpa'?'Tegucigalpa (TGU)':'San Pedro Sula (SPS)'}</button>`).join('')}</div><select id="fPl" style="display:none">${PLANTAS.map(k=>`<option ${k===(F.planta||D.miPl||'San Pedro Sula')?'selected':''}>${k}</option>`).join('')}</select></div>`:''}
- <div class="fld auto"><label>Cliente</label><input id="fCli" autocomplete="off" placeholder="Escribe 2–3 letras del cliente…" value="${esc(F.cli)}"><div class="sug" id="fSug"></div><div class="h">Busca sin importar mayúsculas, tildes ni errores menores.</div></div>
+ ${F.tras?`<div class="fld"><label>Destino del traslado</label><select id="fDest">${destOpts(F.planta||D.miPl||'San Pedro Sula',F.dest)}</select><div class="h">Sale del inventario de esta planta y se ejecuta igual que un despacho, con el número de documento de SAP.${S.biz==='P'?' Si va a la otra planta de Prefabricados, al ejecutarse entra a su inventario.':''}</div></div><input type="hidden" id="fCli" value=""><select id="fAse" style="display:none"><option selected>Traslado interno</option></select><select id="fTipo" style="display:none"><option selected>Traslado</option></select>`:`<div class="fld auto"><label>Cliente</label><input id="fCli" autocomplete="off" placeholder="Escribe 2–3 letras del cliente…" value="${esc(F.cli)}"><div class="sug" id="fSug"></div><div class="h">Busca sin importar mayúsculas, tildes ni errores menores.</div></div>
  <div class="two"><div class="fld"><label>Asesor <span class="muted" style="font-weight:400">(se llena solo, puedes cambiarlo)</span></label><select id="fAse"><option value="">— Selecciona —</option>${asesAct().map(a=>`<option ${a===F.ase?'selected':''}>${a}</option>`).join('')}</select></div>
- <div class="fld"><label>Tipo de cliente</label><select id="fTipo">${['Distribuidor','Proyecto','Consumidor final'].map(t=>`<option ${t===F.tipo?'selected':''}>${t}</option>`).join('')}</select></div></div>
+ <div class="fld"><label>Tipo de cliente</label><select id="fTipo">${['Distribuidor','Proyecto','Consumidor final'].map(t=>`<option ${t===F.tipo?'selected':''}>${t}</option>`).join('')}</select></div></div>`}
  <div id="fLines">${lineaProg('fProd','fCant',F.prod,F.cant,0)}</div>
  ${F.reprogDe?'':'<button type="button" class="btn sec sm" id="fAdd" style="margin:0 0 12px">＋ Agregar otro producto para este cliente</button>'}
  <div class="fld"><label>Fecha de entrega · disponibilidad de los próximos 14 días</label><div class="mini" id="fMini"></div><div class="legend" style="margin-top:4px"><span><i style="background:#2E9B57"></i>Holgado</span><span><i style="background:#F49A29"></i>Ajustado</span><span><i style="background:#D64534"></i>Saturado</span></div></div>
@@ -565,9 +566,15 @@ function formProg(pre){
  <div class="trips" id="fTrips"></div></div>
  <button class="btn dk" style="width:100%" id="fSave">Programar</button>`);
  let tr=F.tr,nL=0;const lines=[{p:'fProd',c:'fCant',trips:[]}],resetTrips=()=>lines.forEach(L=>L.trips=[]);
- const pedDe=(i,prod,cli,pl)=>{if(F.reprogDe)return null;if(i===0&&F.pedido){const x=pedidos().find(z=>z.id===F.pedido);if(x&&x.prod===prod)return x}
+ const pedDe=(i,prod,cli,pl)=>{if(F.reprogDe||F.tras)return null;if(i===0&&F.pedido){const x=pedidos().find(z=>z.id===F.pedido);if(x&&x.prod===prod)return x}
   return pedActivos().find(z=>z.prod===prod&&nz(z.cli)===nz(cli)&&(S.biz!=='P'||z.pl===pl))||null};
- if($('#fPed'))$('#fPed').onchange=e=>{const v=e.target.value;if(!v){closeModal();formProg({});return}programarPedido(v)};
+ /* 11-dic (Diego): el pedido se busca escribiendo (cliente, número o producto), ya no en una lista de cientos */
+ if($('#fPedX'))$('#fPedX').onclick=()=>{closeModal();formProg({})};
+ if($('#fPedQ')){const pq=$('#fPedQ'),ps=$('#fPedSug');pq.oninput=()=>{const ws=nz(pq.value).split(' ').filter(String);if(!ws.length){ps.style.display='none';return}
+  const r=pedActivos().filter(x=>{const t=nz([x.cli,x.cliSap||'',x.id,x.doc||'',x.prod].join(' '));return ws.every(w=>t.includes(w))}).slice(0,15);
+  ps.innerHTML=r.length?r.map(x=>`<div data-id="${esc(x.id)}"><span><b>${esc(x.cli)}</b> · ${esc(x.prod)}</span><small style="white-space:nowrap">${pedLbl(x)} · por programar ${fmt(x.porProg)}${S.biz==='P'?' · '+(x.pl==='Tegucigalpa'?'TGU':'SPS'):''}</small></div>`).join(''):'<div style="cursor:default;color:var(--mut)">Ningún pedido activo con ese texto</div>';ps.style.display='block';
+  ps.querySelectorAll('[data-id]').forEach(e=>e.onclick=()=>programarPedido(e.dataset.id))};pq.onblur=()=>setTimeout(()=>{ps.style.display='none'},200);pq.onfocus=()=>{if(pq.value)pq.oninput()}}
+ if(F.tras){const sd=()=>{$('#fCli').value='Traslado → '+$('#fDest').value};sd();$('#fDest').onchange=()=>{sd();upd()}}
  const fec=()=>fromIso($('#fFec').value);
  const mini=()=>{let h='';const plM=S.biz==='P'?plantaVal('fPl'):'';for(let i=0;i<14;i++){const k=addD(TODAY,i);const rt=carga(k,plM)/cap();const d=pd(k);h+=`<div class="${k===fec()?'sel':''}" style="background:${rt?satCol(rt):'#9aa39b'}" data-k="${k}">${DIAS[d.getDay()].slice(0,2)}<small>${d.getDate()}</small><small>${pct(rt).replace(' ','')}</small></div>`}
   $('#fMini').innerHTML=h;$('#fMini').querySelectorAll('div').forEach(e=>e.onclick=()=>{$('#fFec').value=iso(e.dataset.k);upd()})};
@@ -610,7 +617,7 @@ function formProg(pre){
   $('#fSug').querySelectorAll('div[data-n]').forEach(e=>e.onclick=()=>{const c=D.cli.find(c=>c.n===e.dataset.n);$('#fCli').value=c.n;$('#fAse').value=asesAct().includes(c.a)?c.a:'';if(!asesAct().includes(c.a))toast('El asesor de este cliente está inactivo: elige uno');$('#fTipo').value=c.t;$('#fSug').style.display='none';
    if(c.nota)toast('Asesor actualizado: '+c.a+' ('+c.nota+')');tr=c.tr;document.querySelectorAll('#fTr button').forEach(b=>b.classList.toggle('on',b.dataset.t===tr));resetTrips();upd()})};
  document.querySelectorAll('#fTr button').forEach(b=>b.onclick=()=>{tr=b.dataset.t;document.querySelectorAll('#fTr button').forEach(x=>x.classList.toggle('on',x===b));resetTrips();upd()});
- if($('#fPlSeg'))$('#fPlSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('#fPl').value=b.dataset.pl;$('#fPlSeg').querySelectorAll('button').forEach(z=>z.classList.toggle('on',z===b));resetTrips();upd()});
+ if($('#fPlSeg'))$('#fPlSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('#fPl').value=b.dataset.pl;if(F.tras){$('#fDest').innerHTML=destOpts(b.dataset.pl,$('#fDest').value);$('#fCli').value='Traslado → '+$('#fDest').value}$('#fPlSeg').querySelectorAll('button').forEach(z=>z.classList.toggle('on',z===b));resetTrips();upd()});
  wireLine(lines[0]);['#fEqT','#fFec','#fHora','#fAse'].concat(S.biz==='P'?['#fPl']:[]).forEach(s=>$(s).oninput=$(s).onchange=()=>{resetTrips();upd()});$('#fCli').addEventListener('change',upd);$('#fCli').addEventListener('input',()=>{$('#fSave').disabled=!$('#fCli').value||!$('#fAse').value});
  const eqT0=$('#fEqT').onchange;$('#fEqT').onchange=()=>{$('#fEqC').dataset.tipo=$('#fEqT').value;$('#fEqC').innerHTML='<option value="">— Lo define el despachador —</option>'+eqOpts($('#fEqT').value,'');$('#fEqW').innerHTML='';$('#fEqC').dataset.ok='1';eqT0()};
  wireEq('fEqC','fEqW');
@@ -628,6 +635,51 @@ function formProg(pre){
    ()=>{const R=recs(neg);tmp.forEach(t=>{if(!R.some(z=>z.id===t.id))R.push(conv(t))})});
   closeModal();S.date=lines[0].trips[0].f;render()};
  upd()}
+/* 11-dic (Diego): traslados a otras plantas de Duracreto o al Plantel Comercial de Platino. Lista en Config «Destinos de traslado» (separados por |). */
+const DEST_DEF=['Plantel Comercial de Platino (San Pedro Sula)','Planta de Bloques · San Pedro Sula','Prefabricados · San Pedro Sula','Prefabricados · Tegucigalpa','Concreto · Tegucigalpa','Concreto · Zona norte','Concreto · Puerto Cortés','Trituración · San Jorge'];
+const destinosPara=pl=>(D.destinos&&D.destinos.length?D.destinos:DEST_DEF).filter(d=>S.biz==='B'?!/bloques/i.test(d):!(/prefabricados/i.test(d)&&(/teguc|tgu/i.test(d)?'Tegucigalpa':'San Pedro Sula')===pl));
+const destOpts=(pl,sel)=>destinosPara(pl).map(d=>`<option ${d===sel?'selected':''}>${esc(d)}</option>`).join('');
+const pedTxt=x=>`<b>${pedLbl(x)}</b> · ${esc(x.cli)} · ${esc(x.prod)} · por programar ${fmt(x.porProg)}${S.biz==='P'?' · '+(x.pl==='Tegucigalpa'?'TGU':'SPS'):''}`;
+/* 11-dic (Diego): editar una programación sin eliminarla. Fecha, hora, cantidad, cliente (o destino), asesor, tipo, transporte y equipo.
+   El producto y la planta no se cambian aquí. El servidor vuelve a validar el inventario y deja el cambio en la Bitácora. */
+function editarProg(id){if(enCurso(id))return;const x=recs().find(z=>z.id===id);if(!x)return;const tras=x.tipo==='Traslado',P=S.biz==='P',u=BIZ[S.biz].u,dest0=tras?x.cli.replace(/^Traslado → /,''):'';
+ const eqT0=x.eqT||(S.biz==='B'?'Rastra 2 ejes':'Rastra');
+ modal(`Editar ${x.id}`,`<div class="info"><span>Producto: <b>${esc(x.prod)}</b></span>${P?`<span>Planta: <b>${esc(x.pl||'San Pedro Sula')}</b></span>`:''}<span>Estatus: ${st(x)}</span>${x.ent?`<span>Ya entregado: <b>${fmt(x.ent)}</b></span>`:''}</div>
+ ${tras?`<div class="fld"><label>Destino del traslado</label><select id="eDest">${destOpts(x.pl||'San Pedro Sula',dest0)}${destinosPara(x.pl||'San Pedro Sula').includes(dest0)?'':`<option selected>${esc(dest0)}</option>`}</select></div>`
+ :`<div class="fld auto"><label>Cliente</label><input id="eCli" autocomplete="off" value="${esc(x.cli)}"><div class="sug" id="eSug"></div></div>
+ <div class="two"><div class="fld"><label>Asesor</label><select id="eAse">${[...new Set(asesAct().concat(x.ase?[x.ase]:[]))].map(a=>`<option ${a===x.ase?'selected':''}>${esc(a)}</option>`).join('')}</select></div><div class="fld"><label>Tipo de cliente</label><select id="eTipo">${['Distribuidor','Proyecto','Consumidor final'].concat(x.tipo&&!['Distribuidor','Proyecto','Consumidor final'].includes(x.tipo)?[x.tipo]:[]).map(t=>`<option ${t===x.tipo?'selected':''}>${esc(t)}</option>`).join('')}</select></div></div>`}
+ <div class="two"><div class="fld"><label>Cantidad (${u})</label><input type="number" id="eCant" min="${Math.max(1,x.ent)}" value="${x.cant}"></div><div class="fld"><label>Fecha</label><input type="date" id="eFec" value="${iso(x.f)}"></div></div>
+ <div class="two"><div class="fld"><label>Hora</label><input type="time" id="eHora" value="${x.h}"></div><div class="fld"><label>Transporte</label><select id="eTr"><option value="P" ${x.tr==='P'?'selected':''}>Transportes Platino</option><option value="C" ${x.tr!=='P'?'selected':''}>${tras?'Otro transporte':'Transporte del cliente'}</option></select></div></div>
+ <div class="two" id="eEqBox"><div class="fld"><label>Tipo de equipo</label><select id="eEqT">${EQT().map(o=>`<option ${o===eqT0?'selected':''}>${o}</option>`).join('')}</select></div><div class="fld"><label>Equipo asignado</label><select id="eEqC"><option value="">— Lo define el despachador —</option>${eqOpts(eqT0,x.eqC)}</select></div></div>
+ <div id="eChk" class="check ok"></div><div id="eCurBox"></div>
+ <button class="btn dk" style="width:100%" id="eSave">Guardar cambios</button>
+ <p class="muted" style="font-size:11.5px;margin-bottom:0">El producto${P?' y la planta':''} no se cambian aquí: para eso elimina la programación y vuelve a programar. El cambio queda en la Bitácora${x.f===TODAY?' y se avisa a los despachadores':''}.</p>`);
+ if(!tras){const ec=$('#eCli'),es=$('#eSug');ec.oninput=()=>{const q=nz(ec.value);if(q.length<2){es.style.display='none';return}
+  const r=D.cli.filter(c=>nz(c.n).includes(q)||(c.alias&&nz(c.alias).includes(q))).slice(0,8);
+  es.innerHTML=r.map(c=>`<div data-n="${esc(c.n)}"><span>${esc(c.n)}</span><small>${esc(c.a)} · ${esc(c.t)}</small></div>`).join('');es.style.display=r.length?'block':'none';
+  es.querySelectorAll('div[data-n]').forEach(e=>e.onclick=()=>{const c=D.cli.find(k=>k.n===e.dataset.n);ec.value=c.n;if(asesAct().includes(c.a))$('#eAse').value=c.a;if(c.t)$('#eTipo').value=c.t;es.style.display='none'})};ec.onblur=()=>setTimeout(()=>{es.style.display='none'},200)}
+ $('#eEqT').onchange=()=>{$('#eEqC').innerHTML='<option value="">— Lo define el despachador —</option>'+eqOpts($('#eEqT').value,'');chk()};
+ const chk=()=>{const q=+$('#eCant').value||0,fv=$('#eFec').value,f=fv?fromIso(fv):x.f,sN=q-x.ent,sV=Math.max(0,x.cant-x.ent);let ok=q>0&&!!fv&&!!$('#eHora').value&&(tras||!!$('#eCli').value.trim()),cur=false,msg='';
+  $('#eEqBox').style.display=$('#eTr').value==='P'?'':'none';
+  if(q<x.ent){ok=false;msg=`✖ Ya se entregaron ${fmt(x.ent)}: la cantidad no puede ser menor.`}
+  else if(sN>sV||f!==x.f){const l0=invLibre(x.prod,f,x.pl);
+   if(l0!==Infinity){const lib=l0+sV;/* lo que ya tenía este despacho cuenta como suyo */
+    if(sN<=lib)msg=`✔ Libre para el ${f}: ${fmt(lib)} contando lo de este despacho. Después del cambio quedan ${fmt(lib-sN)}.`;
+    else{const lc=P?invLibre(x.prod,'31/12/2099',x.pl)+sV:-Infinity;
+     if(P&&sN<=lc){cur=true;msg=`⚠ Lo ya curado no alcanza para el ${f} (libre ${fmt(Math.max(lib,0))}). Solo alcanza entregando producto que sigue en curado.`}
+     else{ok=false;msg=`✖ Falta inventario: libre para el ${f}: ${fmt(Math.max(lib,0))} contando lo de este despacho; quedarían ${fmt(sN)} por entregar.`}}}}
+  const prev=$('#eCur')&&$('#eCur').checked;
+  $('#eCurBox').innerHTML=cur&&!x.cur?`<label style="display:flex;align-items:flex-start;gap:8px;background:#FFF6E8;border:1px solid #F49A2966;border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:12.5px"><input type="checkbox" id="eCur" ${prev?'checked':''} style="margin-top:2px"><span><b>Entregar desde curado</b> (autorizado por gerencia). Se avisa a Calidad: <b>no puede salir sin su visto bueno</b>.</span></label>`:'';
+  if($('#eCur'))$('#eCur').onchange=chk;
+  if(cur&&!x.cur&&!($('#eCur')&&$('#eCur').checked))ok=false;
+  const c=$('#eChk');c.style.display=msg?'':'none';c.className='check '+(msg.startsWith('✖')?'no':msg.startsWith('⚠')?'wa':'ok');c.innerHTML=msg;$('#eSave').disabled=!ok};
+ ['#eCant','#eFec','#eHora','#eTr'].concat(tras?['#eDest']:['#eCli']).forEach(k=>{$(k).addEventListener('input',chk);$(k).addEventListener('change',chk)});
+ $('#eSave').onclick=()=>{const tr=$('#eTr').value,rec={f:$('#eFec').value,h:$('#eHora').value,c:+$('#eCant').value,cli:tras?'Traslado → '+$('#eDest').value:$('#eCli').value.trim(),ase:tras?(x.ase||'Traslado interno'):$('#eAse').value,tipo:tras?'Traslado':$('#eTipo').value,tr,eqT:tr==='P'?$('#eEqT').value:'',eqC:tr==='P'?$('#eEqC').value:'',curado:!!($('#eCur')&&$('#eCur').checked)};
+  if(!rec.ase){toast('Elige el asesor');return}
+  const neg=S.biz,nf=fromIso(rec.f);
+  enFondo('ruta_editar',{id,rec},`${id} actualizado`,()=>enRec(neg,id,y=>{Object.assign(y,{f:nf,h:rec.h,cant:rec.c,cli:rec.cli,ase:rec.ase,tipo:rec.tipo,tr:rec.tr,eqT:rec.eqT,eqC:rec.eqC});if(rec.curado)y.cur='Sí';if(y.ent>0&&y.ent>=y.cant)y.st='ent'}));
+  closeModal();if(S.sec==='prog')S.date=nf;render()};
+ chk()}
 function eliminar(id){if(enCurso(id))return;const x=recs().find(x=>x.id===id);
  modal('Eliminar programación',`<p style="margin-top:0">¿Eliminar la programación <b>${x.id}</b> de <b>${esc(x.cli)}</b> (${fmt(x.cant)} ${x.prod}, ${x.f} ${x.h})?</p><p class="muted" style="font-size:12px">Libera el inventario comprometido y desaparece de la lista de los despachadores. Queda registrado en la bitácora quién la eliminó.</p>
  <div style="display:flex;gap:8px"><button class="btn no" id="dOk" style="flex:1">Sí, eliminar</button><button class="btn sec" onclick="closeModal()" style="flex:1">Cancelar</button></div>`);

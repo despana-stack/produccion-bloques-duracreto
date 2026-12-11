@@ -157,5 +157,5 @@ table{display:block;overflow-x:auto}.info{grid-template-columns:1fr}}
 .ib.on::after{content:"";position:absolute;right:6px;top:6px;width:8px;height:8px;border-radius:50%;background:var(--ok)}
 .ib.off::after{content:"";position:absolute;right:6px;top:6px;width:8px;height:8px;border-radius:50%;background:var(--bad)}
 body.busy{cursor:progress}body.busy .mbox,body.busy main{opacity:.55;pointer-events:none}
-.carga{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:80;text-align:center;color:var(--mut)}.carga img{width:84px;border-radius:18px;margin-bottom:12px}
+.carga{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:80;text-align:center;color:var(--mut)}.carga img{width:240px;max-width:60vw;margin:0 auto 20px;display:block}.carga #cargaT{font-size:16px}
 @media(max-width:700px){.who{display:none}}
