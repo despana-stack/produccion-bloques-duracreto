@@ -686,3 +686,4 @@ tr.cero td{opacity:.55}
 .tpb button:hover:not(:disabled){background:color-mix(in srgb,currentColor 14%,transparent)}
 .tpb button:disabled{cursor:default}
 @media (max-width:560px){.tpb{width:100%}.tpb button{flex:1}}
+.tpi .tpp{font-weight:700;font-size:14px;color:var(--fg)}

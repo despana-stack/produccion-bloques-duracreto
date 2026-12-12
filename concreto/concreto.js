@@ -175,10 +175,10 @@ function renderRep(){
     const G={};L.forEach(x=>{const k=(x.cc||x.cli)+'|'+(x.p||'')+'|'+x.pl;const o=G[k]||(G[k]={cc:x.cc,cli:x.cli,pl:x.pl,p:x.p,q:0,n:0,bom:0,tem:0,h0:x.h,h1:x.h});
       o.q+=x.q;if(x.q)o.n++;o.bom+=x.bom;o.tem+=x.tem;if(x.h<o.h0)o.h0=x.h;if(x.h>o.h1)o.h1=x.h});
     const R=Object.values(G).sort((a,b)=>b.q-a.q||a.cli.localeCompare(b.cli)),RC=R.filter(x=>x.q);
-    const nCli=new Set(R.map(x=>x.cc||x.cli)).size,porT={};RC.forEach(x=>{const t=tipoDe(x.cc)||'P',o=porT[t]||(porT[t]={c:new Set(),q:0});o.c.add(x.cc||x.cli);o.q+=x.q});
+    const nCli=new Set(R.map(x=>x.cc||x.cli)).size,porT={};RC.forEach(x=>{const t=tipoDe(x.cc,x.p)||'P',o=porT[t]||(porT[t]={c:new Set(),q:0});o.c.add(x.cc||x.cli);o.q+=x.q});
     const resT=['A','B','C','P'].filter(t=>porT[t]).map(t=>`${t==='P'?'Pendiente':'Tipo '+t}: ${porT[t].c.size} cliente${porT[t].c.size===1?'':'s'} · ${fmt1(porT[t].q)} m³`).join(' · ');
     $('#bcap').textContent=L.length?`${nCli} cliente${nCli===1?'':'s'} · ${L.length} boleta${L.length===1?'':'s'} de SAP${resT?' · '+resT:''}`:'Sin boletas de concreto este día.';
-    $('#bols').innerHTML=R.length?`<div class="tbl"><table><thead><tr><th>Cliente</th><th>Planta</th><th>Concreto</th><th style="text-align:center">Tipo</th><th style="text-align:right">m³</th><th style="text-align:right">Viajes</th><th style="text-align:right">Servicios</th><th>Horario</th></tr></thead><tbody>${R.map(x=>`<tr><td>${esc(x.cli)}</td><td><span class="sw3" style="background:${colPl(x.pl)}"></span>${esc(x.pl.replace(/\s*\(.*\)$/,''))}</td><td>${esc(x.p||'–')}</td><td style="text-align:center">${x.q?tipoChip(x.cc):'–'}</td><td class="num" style="text-align:right"><b>${x.q?fmt1(x.q):'–'}</b></td><td class="num" style="text-align:right">${x.n||'–'}</td><td class="note" style="text-align:right">${[x.bom?'Bomba '+fmt1(x.bom):'',x.tem?'Temp. '+fmt1(x.tem):''].filter(Boolean).join(' · ')||'–'}</td><td class="note num" style="white-space:nowrap">${h12(x.h0)}${x.h1!==x.h0?' – '+h12(x.h1):''}</td></tr>`).join('')}</tbody></table></div>`:''})
+    $('#bols').innerHTML=R.length?`<div class="tbl"><table><thead><tr><th>Cliente</th><th>Planta</th><th>Concreto</th><th style="text-align:center">Tipo</th><th style="text-align:right">m³</th><th style="text-align:right">Viajes</th><th style="text-align:right">Servicios</th><th>Horario</th></tr></thead><tbody>${R.map(x=>`<tr><td>${esc(x.cli)}</td><td><span class="sw3" style="background:${colPl(x.pl)}"></span>${esc(x.pl.replace(/\s*\(.*\)$/,''))}</td><td>${esc(x.p||'–')}</td><td style="text-align:center">${x.q?tipoChip(x.cc,x.p):'–'}</td><td class="num" style="text-align:right"><b>${x.q?fmt1(x.q):'–'}</b></td><td class="num" style="text-align:right">${x.n||'–'}</td><td class="note" style="text-align:right">${[x.bom?'Bomba '+fmt1(x.bom):'',x.tem?'Temp. '+fmt1(x.tem):''].filter(Boolean).join(' · ')||'–'}</td><td class="note num" style="white-space:nowrap">${h12(x.h0)}${x.h1!==x.h0?' – '+h12(x.h1):''}</td></tr>`).join('')}</tbody></table></div>`:''})
    .catch(e=>{if(e.message!=='sesion'&&$('#bcap'))$('#bcap').textContent=e.message});
 }
 
@@ -240,26 +240,30 @@ function renderDash(){
     ['Por tipo',[['Tipo de concreto','m³'],...pp]],['Metas',[['Mes','Tipo','Planta','Meta m³'],...D.metas.filter(m=>m.ym===DS.mes).map(m=>[m.ym,m.tp,m.pl,m.m])]]]);
 }
 /* ===================== Tipo de diseño (Calidad) ===================== */
-const tipoDe=cc=>(D.tipos||{})[cc]||'';
-const tipoChip=cc=>{const t=tipoDe(cc);return t?`<span class="tpo tpo${t}" title="Diseño tipo ${t}">${t}</span>`:'<span class="tpo tpoP" title="Calidad aún no confirma el tipo de diseño">Pendiente</span>'};
+/* 12-dic: el tipo es por cliente + concreto. Clave = código|concreto normalizado (igual que cnClaveTipo en Concreto.gs) */
+const normProd=p=>String(p||'').toUpperCase().replace(/["'”″]/g,'').replace(/\s+/g,' ').trim();
+const claveTipo=(cc,p)=>String(cc||'').trim()+'|'+normProd(p);
+const tipoDe=(cc,p)=>(D.tipos||{})[claveTipo(cc,p)]||'';
+const tipoChip=(cc,p)=>{const t=tipoDe(cc,p);return t?`<span class="tpo tpo${t}" title="Diseño tipo ${t}">${t}</span>`:'<span class="tpo tpoP" title="Calidad aún no confirma el tipo de diseño">Pendiente</span>'};
 function renderTipo(){
-  const P=(D.pend||[]).slice().sort((a,b)=>String(b.f1).localeCompare(String(a.f1))||a.cli.localeCompare(b.cli)),R=D.resp||[];
+  const P=(D.pend||[]).slice().sort((a,b)=>String(b.f1).localeCompare(String(a.f1))||a.cli.localeCompare(b.cli)||String(a.p).localeCompare(String(b.p))),R=D.resp||[];
   const rango=x=>x.f0===x.f1?dm(x.f1):dm(x.f0)+' al '+dm(x.f1);
   $('#main').innerHTML=`<div class="grid">
-   <section class="card s12"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h3>Tipo de diseño por cliente</h3>${P.length?`<span class="pill warn">${P.length} pendiente${P.length===1?'':'s'}</span>`:'<span class="pill ok">Al día</span>'}</div>
-    <p class="cap">Elija el diseño de concreto que se entregó a cada cliente según su exigencia estructural: <b>A</b>, <b>B</b> o <b>C</b>. Se responde una sola vez por cliente: las boletas siguientes recuerdan la respuesta. Cuando alguien de Calidad responde, el cliente desaparece de la lista de los demás.</p>
-    ${P.length?`<div class="tpl">${P.map(x=>`<div class="tpc" data-cc="${esc(x.cc)}"><div class="tpi"><b>${esc(x.cli)}</b><span class="note">${esc(String(x.pl||'').replace(/\s*\([^)]*\)/g,''))} · ${fmt1(x.q)} m³ en ${fmt(x.n)} viaje${x.n===1?'':'s'} · ${rango(x)}</span><small class="note">${esc(String(x.p||'').replace(/Concreto /g,''))}</small></div>
-      <div class="tpb" role="group" aria-label="Tipo de diseño para ${esc(x.cli)}">${['A','B','C'].map(t=>`<button class="tpo${t}" data-t="${t}" aria-label="Tipo ${t}">${t}</button>`).join('')}</div></div>`).join('')}</div>`
+   <section class="card s12"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h3>Tipo de diseño por cliente y concreto</h3>${P.length?`<span class="pill warn">${P.length} pendiente${P.length===1?'':'s'}</span>`:'<span class="pill ok">Al día</span>'}</div>
+    <p class="cap">Elija el diseño de concreto que se entregó a cada cliente según su exigencia estructural: <b>A</b>, <b>B</b> o <b>C</b>. Si un cliente recibió varios concretos, aparece una vez por cada uno. Se responde una sola vez por cliente y concreto: las boletas siguientes recuerdan la respuesta. Cuando alguien de Calidad responde, desaparece de la lista de los demás.</p>
+    ${P.length?`<div class="tpl">${P.map(x=>`<div class="tpc" data-k="${esc(x.k)}"><div class="tpi"><b>${esc(x.cli)}</b><span class="tpp">${esc(String(x.p||'').replace(/^Concreto /,''))}</span><span class="note">${esc(String(x.pl||'').replace(/\s*\([^)]*\)/g,''))} · ${fmt1(x.q)} m³ en ${fmt(x.n)} viaje${x.n===1?'':'s'} · ${rango(x)}</span></div>
+      <div class="tpb" role="group" aria-label="Tipo de diseño para ${esc(x.cli)}, ${esc(x.p)}">${['A','B','C'].map(t=>`<button class="tpo${t}" data-t="${t}" aria-label="Tipo ${t}">${t}</button>`).join('')}</div></div>`).join('')}</div>`
     :'<p class="note" style="font-size:15px">No hay clientes pendientes. ¡Gracias por mantenerlo al día!</p>'}</section>
-   ${R.length?`<section class="card s12"><h3>Respondidos recientemente</h3><p class="cap">Si algún tipo quedó mal, avise a Diego para corregirlo.</p><div class="tbl"><table><thead><tr><th>Cliente</th><th style="text-align:center">Tipo</th><th>Respondió</th><th>Fecha</th></tr></thead><tbody>${R.map(x=>`<tr><td>${esc(x.cli)}<br><small class="note">${esc(String(x.p||'').replace(/Concreto /g,''))}</small></td><td style="text-align:center"><span class="tpo tpo${esc(x.t)}">${esc(x.t)}</span></td><td>${esc(x.quien||'')}</td><td class="note num" style="white-space:nowrap">${x.fr==='ahora'?'Ahora':x.fr?dmy(x.fr.slice(0,10))+' '+h12(x.fr.slice(11,16)):''}</td></tr>`).join('')}</tbody></table></div></section>`:''}
+   ${R.length?`<section class="card s12"><h3>Respondidos recientemente</h3><p class="cap">Si algún tipo quedó mal, avise a Diego para corregirlo.</p><div class="tbl"><table><thead><tr><th>Cliente y concreto</th><th style="text-align:center">Tipo</th><th>Respondió</th><th>Fecha</th></tr></thead><tbody>${R.map(x=>`<tr><td>${esc(x.cli)}<br><small class="note">${esc(String(x.p||'').replace(/Concreto /g,''))}</small></td><td style="text-align:center"><span class="tpo tpo${esc(x.t)}">${esc(x.t)}</span></td><td>${esc(x.quien||'')}</td><td class="note num" style="white-space:nowrap">${x.fr==='ahora'?'Ahora':x.fr?dmy(x.fr.slice(0,10))+' '+h12(x.fr.slice(11,16)):''}</td></tr>`).join('')}</tbody></table></div></section>`:''}
   </div>`;
-  document.querySelectorAll('.tpc .tpb button').forEach(b=>b.onclick=()=>responderTipo(b.closest('.tpc').dataset.cc,b.dataset.t,b.closest('.tpc')));
+  document.querySelectorAll('.tpc .tpb button').forEach(b=>b.onclick=()=>responderTipo(b.closest('.tpc').dataset.k,b.dataset.t,b.closest('.tpc')));
 }
-async function responderTipo(cc,t,card){card.querySelectorAll('button').forEach(b=>b.disabled=true);card.classList.add('env');
-  try{const j=await api('conc_tipo',{cc,tipo:t});if(!j.ok)throw new Error(j.error||'No se pudo guardar');
-    const it=(D.pend||[]).find(x=>x.cc===cc)||{cli:cc};D.tipos=D.tipos||{};D.tipos[cc]=j.tipo;D.pend=(D.pend||[]).filter(x=>x.cc!==cc);
-    D.resp=[{cc,cli:it.cli,t:j.tipo,quien:j.quien,fr:j.ya?'':'ahora',p:it.p,pl:it.pl}].concat((D.resp||[]).filter(x=>x.cc!==cc));guardarCache(D);
-    toast(j.ya?`${j.quien} ya lo había respondido: tipo ${j.tipo}`:`${it.cli}: tipo ${j.tipo}. ¡Gracias!`);
+async function responderTipo(k,t,card){card.querySelectorAll('button').forEach(b=>b.disabled=true);card.classList.add('env');
+  try{const j=await api('conc_tipo',{k,tipo:t});if(!j.ok)throw new Error(j.error||'No se pudo guardar');
+    const it=(D.pend||[]).find(x=>x.k===k)||{cli:k};D.tipos=D.tipos||{};D.tipos[k]=j.tipo;D.pend=(D.pend||[]).filter(x=>x.k!==k);
+    D.resp=[{k,cc:it.cc,cli:it.cli,t:j.tipo,quien:j.quien,fr:j.ya?'':'ahora',p:it.p,pl:it.pl}].concat((D.resp||[]).filter(x=>x.k!==k));guardarCache(D);
+    const nom=it.cli+(it.p?' · '+String(it.p).replace(/^Concreto /,''):'');
+    toast(j.ya?`${j.quien} ya lo había respondido: tipo ${j.tipo}`:`${nom}: tipo ${j.tipo}. ¡Gracias!`);
     const y=scrollY;render();scrollTo(0,y)}
   catch(e){card.classList.remove('env');card.querySelectorAll('button').forEach(b=>b.disabled=false);if(e.message!=='sesion')toast(e.message)}}
 
@@ -284,7 +288,7 @@ async function activarPush(){if(esIOS&&!instalada())throw new Error('ios');if(!p
 async function desactivarPush(){const tk=store.get(PTK);store.del(PTK);try{if(tk)await api('desuscribir',{pushToken:tk})}catch(e){}try{const m=await firebaseMsg();await m.deleteToken()}catch(e){}}
 async function refrescarPush(){if(!pushPosible()||!pushActivo())return;try{const tk=await obtenerTokenPush();if(tk){if(tk!==store.get(PTK))store.set(PTK,tk);await api('suscribir',{pushToken:tk,disp:nombreDisp()})}}catch(e){}}
 function panelPush(){const md=$('#modal'),on=pushActivo(),den=pushSoportado()&&Notification.permission==='denied';
-  const cuerpo=on?'<p>Este dispositivo recibe un aviso cada vez que hay clientes nuevos de concreto esperando su tipo de diseño (A, B o C), y un recordatorio a las 7:00 am si quedan pendientes.</p><button class="btn ghost" id="pPrueba">Enviar una prueba</button><button class="btn ghost" id="pOff" style="margin-top:8px">Desactivar en este dispositivo</button>'
+  const cuerpo=on?'<p>Este dispositivo recibe un aviso cada vez que hay concretos de clientes esperando su tipo de diseño (A, B o C), y un recordatorio a las 7:00 am si quedan pendientes.</p><button class="btn ghost" id="pPrueba">Enviar una prueba</button><button class="btn ghost" id="pOff" style="margin-top:8px">Desactivar en este dispositivo</button>'
    :esIOS&&!instalada()?'<p>En iPhone, los avisos solo funcionan con la app <b>instalada</b>: abra el enlace en Safari › Compartir › <b>Agregar a pantalla de inicio</b>. Luego abra la app desde el ícono y toque esta campana otra vez.</p>'
    :den?'<p>Las notificaciones están bloqueadas para esta app. Actívelas en la configuración del navegador o del teléfono (Notificaciones › Duracreto 360) y vuelva a tocar la campana.</p>'
    :!pushSoportado()?'<p>Este navegador no permite notificaciones. En Android use Chrome; en iPhone, instale la app en la pantalla de inicio (iOS 16.4 o más reciente).</p>'
