@@ -530,7 +530,7 @@ function detalle(id){if(enCurso(id))return;const x=recs().find(x=>x.id===id);
  ${['ADMIN','PROGRAMADOR'].includes(S.user.rol)&&abierto(x)&&!esTmp(x.id)?`<p style="margin:8px 0"><button class="btn sec sm" onclick="closeModal();editarProg('${x.id}')">✎ Editar programación</button></p>`:''}
  ${['ADMIN','PROGRAMADOR'].includes(S.user.rol)&&x.ent<x.cant&&pd(x.f)<=pd(TODAY)?`<div class="fld" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><div style="flex:1;min-width:220px"><label>Causa del incumplimiento</label><select id="dCau"><option value="">— Sin causa —</option>${(D.cau||[]).map(c=>`<option value="${esc(c.c)}" ${c.c===x.causa?'selected':''}>${esc(c.c)} · ${esc(c.r)}</option>`).join('')}${x.causa&&!(D.cau||[]).some(c=>c.c===x.causa)?`<option selected value="${esc(x.causa)}">${esc(x.causa)}</option>`:''}</select></div><button class="btn dk sm" onclick="guardarCausa('${x.id}')">Guardar causa</button></div>`:''}
  ${x.cal?`<p style="font-size:12px"><b>Calidad:</b> ${x.cal.ok?'✔ Conforme':'✕ No conforme'} · ${x.cal.u} · ${x.cal.h} · ${esc(x.cal.nota)}</p>`:''}
- ${x.entregas.length?'<table><tr><th>Hora</th><th class="num">Cant.</th><th>Equipo</th><th>Motorista</th><th>Boleta SAP</th><th>Registró</th><th></th></tr>'+x.entregas.map((e,i)=>`<tr><td>${e.h}</td><td class="num">${fmt(e.c)}</td><td>${e.eq||e.placa||'—'}</td><td>${esc(e.mot)}</td><td>${e.bol||'—'}</td><td>${esc(e.u)}</td><td style="white-space:nowrap"><button class="btn sec sm" onclick="recibo('${x.id}',${i})">Comprobante</button>${e.foto&&/^http/.test(e.foto)?` <a class="btn sec sm" target="_blank" href="${esc(e.foto)}">Foto</a>`:''}</td></tr>`).join('')+'</table>':'<p class="muted">Aún sin entregas registradas.</p>'}`)}
+ ${x.entregas.length?'<table><tr><th>Hora</th><th class="num">Cant.</th><th>Equipo</th><th>Motorista</th><th>Boleta SAP</th><th>Registró</th><th></th></tr>'+x.entregas.map((e,i)=>`<tr><td>${e.h}</td><td class="num">${fmt(e.c)}</td><td>${e.eq||e.placa||'—'}</td><td>${esc(e.mot)}</td><td>${e.bol||'—'}</td><td>${esc(e.u)}</td><td style="white-space:nowrap"><button class="btn sec sm" onclick="${x.tipo==='Traslado'?'boletaTras':'recibo'}('${x.id}',${i})">${x.tipo==='Traslado'?'Boleta PDF':'Comprobante'}</button>${e.foto&&/^http/.test(e.foto)?` <a class="btn sec sm" target="_blank" href="${esc(e.foto)}">Foto</a>`:''}</td></tr>`).join('')+'</table>':'<p class="muted">Aún sin entregas registradas.</p>'}`)}
 
 /* ========== PROGRAMACIÓN (Fernando) ========== */
 function vProg(){
@@ -552,7 +552,7 @@ function formProg(pre){
  modal((F.reprogDe?'Reprogramar saldo de '+F.reprogDe:F.tras?'Programar traslado':'Nueva programación')+' · '+BIZ[S.biz].n,`
  ${!F.reprogDe&&!F.tras&&pedActivos().length?`<div class="fld auto"><label>Programar desde un pedido <span class="muted" style="font-weight:400">(opcional · usa lo que ya está apartado)</span></label>${F.pedido&&pedidos().find(z=>z.id===F.pedido)?`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--soft);border-radius:8px;padding:7px 10px"><span style="flex:1;min-width:200px">${pedTxt(pedidos().find(z=>z.id===F.pedido))}</span><button type="button" class="btn sec sm" id="fPedX">✕ Quitar pedido</button></div>`:`<input id="fPedQ" autocomplete="off" placeholder="Escribe el cliente, n.º de pedido o factura, o el producto…"><div class="sug" id="fPedSug"></div><div class="h">${fmt(pedActivos().length)} pedidos activos. Déjalo vacío para una programación normal.</div>`}</div>`:''}
  ${S.biz==='P'?`<div class="fld"><label>Planta de donde sale <span class="muted" style="font-weight:400">(el inventario y el calendario son de esa planta)</span></label><div class="seg" id="fPlSeg">${PLANTAS.map(k=>`<button type="button" data-pl="${k}" class="${k===(F.planta||D.miPl||'San Pedro Sula')?'on':''}">${k==='Tegucigalpa'?'Tegucigalpa (TGU)':'San Pedro Sula (SPS)'}</button>`).join('')}</div><select id="fPl" style="display:none">${PLANTAS.map(k=>`<option ${k===(F.planta||D.miPl||'San Pedro Sula')?'selected':''}>${k}</option>`).join('')}</select></div>`:''}
- ${F.tras?`<div class="fld"><label>Destino del traslado</label><select id="fDest">${destOpts(F.planta||D.miPl||'San Pedro Sula',F.dest)}</select><div class="h">Sale del inventario de esta planta y se ejecuta igual que un despacho, con el número de documento de SAP.${S.biz==='P'?' Si va a la otra planta de Prefabricados, al ejecutarse entra a su inventario.':''}</div></div><input type="hidden" id="fCli" value=""><select id="fAse" style="display:none"><option selected>Traslado interno</option></select><select id="fTipo" style="display:none"><option selected>Traslado</option></select>`:`<div class="fld auto"><label>Cliente</label><input id="fCli" autocomplete="off" placeholder="Escribe 2–3 letras del cliente…" value="${esc(F.cli)}"><div class="sug" id="fSug"></div><div class="h">Busca sin importar mayúsculas, tildes ni errores menores.</div></div>
+ ${F.tras?`<div class="fld"><label>Destino del traslado</label><select id="fDest">${destOpts(F.planta||D.miPl||'San Pedro Sula',F.dest)}</select><input id="fDestO" placeholder="Escriba el destino (lugar y ciudad)" style="display:none;margin-top:6px"><div class="h">Sale del inventario de esta planta y se ejecuta igual que un despacho, con el número de documento de SAP.${S.biz==='P'?' Si va a la otra planta de Prefabricados, al ejecutarse entra a su inventario.':''}</div></div><input type="hidden" id="fCli" value=""><select id="fAse" style="display:none"><option selected>Traslado interno</option></select><select id="fTipo" style="display:none"><option selected>Traslado</option></select>`:`<div class="fld auto"><label>Cliente</label><input id="fCli" autocomplete="off" placeholder="Escribe 2–3 letras del cliente…" value="${esc(F.cli)}"><div class="sug" id="fSug"></div><div class="h">Busca sin importar mayúsculas, tildes ni errores menores.</div></div>
  <div class="two"><div class="fld"><label>Asesor <span class="muted" style="font-weight:400">(se llena solo, puedes cambiarlo)</span></label><select id="fAse"><option value="">— Selecciona —</option>${asesAct().map(a=>`<option ${a===F.ase?'selected':''}>${a}</option>`).join('')}</select></div>
  <div class="fld"><label>Tipo de cliente</label><select id="fTipo">${['Distribuidor','Proyecto','Consumidor final'].map(t=>`<option ${t===F.tipo?'selected':''}>${t}</option>`).join('')}</select></div></div>`}
  <div id="fLines">${lineaProg('fProd','fCant',F.prod,F.cant,0)}</div>
@@ -574,7 +574,8 @@ function formProg(pre){
   const r=pedActivos().filter(x=>{const t=nz([x.cli,x.cliSap||'',x.id,x.doc||'',x.prod].join(' '));return ws.every(w=>t.includes(w))}).slice(0,15);
   ps.innerHTML=r.length?r.map(x=>`<div data-id="${esc(x.id)}"><span><b>${esc(x.cli)}</b> · ${esc(x.prod)}</span><small style="white-space:nowrap">${pedLbl(x)} · por programar ${fmt(x.porProg)}${S.biz==='P'?' · '+(x.pl==='Tegucigalpa'?'TGU':'SPS'):''}</small></div>`).join(''):'<div style="cursor:default;color:var(--mut)">Ningún pedido activo con ese texto</div>';ps.style.display='block';
   ps.querySelectorAll('[data-id]').forEach(e=>e.onclick=()=>programarPedido(e.dataset.id))};pq.onblur=()=>setTimeout(()=>{ps.style.display='none'},200);pq.onfocus=()=>{if(pq.value)pq.oninput()}}
- if(F.tras){const sd=()=>{$('#fCli').value='Traslado → '+$('#fDest').value};sd();$('#fDest').onchange=()=>{sd();upd()}}
+ const sd=()=>{if(!F.tras)return;$('#fDestO').style.display=$('#fDest').value==='__otro'?'':'none';const v=destVal('#fDest','#fDestO');$('#fCli').value=v?'Traslado → '+v:''};
+ if(F.tras){sd();$('#fDest').onchange=()=>{sd();upd();if($('#fDest').value==='__otro')$('#fDestO').focus()};$('#fDestO').oninput=()=>{sd();upd()}}
  const fec=()=>fromIso($('#fFec').value);
  const mini=()=>{let h='';const plM=S.biz==='P'?plantaVal('fPl'):'';for(let i=0;i<14;i++){const k=addD(TODAY,i);const rt=carga(k,plM)/cap();const d=pd(k);h+=`<div class="${k===fec()?'sel':''}" style="background:${rt?satCol(rt):'#9aa39b'}" data-k="${k}">${DIAS[d.getDay()].slice(0,2)}<small>${d.getDate()}</small><small>${pct(rt).replace(' ','')}</small></div>`}
   $('#fMini').innerHTML=h;$('#fMini').querySelectorAll('div').forEach(e=>e.onclick=()=>{$('#fFec').value=iso(e.dataset.k);upd()})};
@@ -617,7 +618,7 @@ function formProg(pre){
   $('#fSug').querySelectorAll('div[data-n]').forEach(e=>e.onclick=()=>{const c=D.cli.find(c=>c.n===e.dataset.n);$('#fCli').value=c.n;$('#fAse').value=asesAct().includes(c.a)?c.a:'';if(!asesAct().includes(c.a))toast('El asesor de este cliente está inactivo: elige uno');$('#fTipo').value=c.t;$('#fSug').style.display='none';
    if(c.nota)toast('Asesor actualizado: '+c.a+' ('+c.nota+')');tr=c.tr;document.querySelectorAll('#fTr button').forEach(b=>b.classList.toggle('on',b.dataset.t===tr));resetTrips();upd()})};
  document.querySelectorAll('#fTr button').forEach(b=>b.onclick=()=>{tr=b.dataset.t;document.querySelectorAll('#fTr button').forEach(x=>x.classList.toggle('on',x===b));resetTrips();upd()});
- if($('#fPlSeg'))$('#fPlSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('#fPl').value=b.dataset.pl;if(F.tras){$('#fDest').innerHTML=destOpts(b.dataset.pl,$('#fDest').value);$('#fCli').value='Traslado → '+$('#fDest').value}$('#fPlSeg').querySelectorAll('button').forEach(z=>z.classList.toggle('on',z===b));resetTrips();upd()});
+ if($('#fPlSeg'))$('#fPlSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('#fPl').value=b.dataset.pl;if(F.tras){$('#fDest').innerHTML=destOpts(b.dataset.pl,$('#fDest').value);sd()}$('#fPlSeg').querySelectorAll('button').forEach(z=>z.classList.toggle('on',z===b));resetTrips();upd()});
  wireLine(lines[0]);['#fEqT','#fFec','#fHora','#fAse'].concat(S.biz==='P'?['#fPl']:[]).forEach(s=>$(s).oninput=$(s).onchange=()=>{resetTrips();upd()});$('#fCli').addEventListener('change',upd);$('#fCli').addEventListener('input',()=>{$('#fSave').disabled=!$('#fCli').value||!$('#fAse').value});
  const eqT0=$('#fEqT').onchange;$('#fEqT').onchange=()=>{$('#fEqC').dataset.tipo=$('#fEqT').value;$('#fEqC').innerHTML='<option value="">— Lo define el despachador —</option>'+eqOpts($('#fEqT').value,'');$('#fEqW').innerHTML='';$('#fEqC').dataset.ok='1';eqT0()};
  wireEq('fEqC','fEqW');
@@ -636,16 +637,18 @@ function formProg(pre){
   closeModal();S.date=lines[0].trips[0].f;render()};
  upd()}
 /* 11-dic (Diego): traslados a otras plantas de Duracreto o al Plantel Comercial de Platino. Lista en Config «Destinos de traslado» (separados por |). */
-const DEST_DEF=['Plantel Comercial de Platino (San Pedro Sula)','Planta de Bloques · San Pedro Sula','Prefabricados · San Pedro Sula','Prefabricados · Tegucigalpa','Concreto · Tegucigalpa','Concreto · Zona norte','Concreto · Puerto Cortés','Trituración · San Jorge'];
+const DEST_DEF=['Plantel Comercial de Platino (San Pedro Sula)','Planta de Bloques · San Pedro Sula','Prefabricados · San Pedro Sula','Prefabricados · Tegucigalpa','Concreto · Tegucigalpa','Concreto · Zona norte','Concreto · Puerto Cortés','Trituración · San Jorge','Trituración · Santa Elena'];
 const destinosPara=pl=>(D.destinos&&D.destinos.length?D.destinos:DEST_DEF).filter(d=>S.biz==='B'?!/bloques/i.test(d):!(/prefabricados/i.test(d)&&(/teguc|tgu/i.test(d)?'Tegucigalpa':'San Pedro Sula')===pl));
-const destOpts=(pl,sel)=>destinosPara(pl).map(d=>`<option ${d===sel?'selected':''}>${esc(d)}</option>`).join('');
+const destOpts=(pl,sel)=>destinosPara(pl).map(d=>`<option ${d===sel?'selected':''}>${esc(d)}</option>`).join('')+`<option value="__otro" ${sel==='__otro'?'selected':''}>Otro destino… (escribirlo)</option>`;
+/* 12-dic (Diego): «Otro destino…» deja escribir un destino que no está en la lista */
+const destVal=(s,o)=>$(s).value==='__otro'?($(o).value||'').trim():$(s).value;
 const pedTxt=x=>`<b>${pedLbl(x)}</b> · ${esc(x.cli)} · ${esc(x.prod)} · por programar ${fmt(x.porProg)}${S.biz==='P'?' · '+(x.pl==='Tegucigalpa'?'TGU':'SPS'):''}`;
 /* 11-dic (Diego): editar una programación sin eliminarla. Fecha, hora, cantidad, cliente (o destino), asesor, tipo, transporte y equipo.
    El producto y la planta no se cambian aquí. El servidor vuelve a validar el inventario y deja el cambio en la Bitácora. */
 function editarProg(id){if(enCurso(id))return;const x=recs().find(z=>z.id===id);if(!x)return;const tras=x.tipo==='Traslado',P=S.biz==='P',u=BIZ[S.biz].u,dest0=tras?x.cli.replace(/^Traslado → /,''):'';
  const eqT0=x.eqT||(S.biz==='B'?'Rastra 2 ejes':'Rastra');
  modal(`Editar ${x.id}`,`<div class="info"><span>Producto: <b>${esc(x.prod)}</b></span>${P?`<span>Planta: <b>${esc(x.pl||'San Pedro Sula')}</b></span>`:''}<span>Estatus: ${st(x)}</span>${x.ent?`<span>Ya entregado: <b>${fmt(x.ent)}</b></span>`:''}</div>
- ${tras?`<div class="fld"><label>Destino del traslado</label><select id="eDest">${destOpts(x.pl||'San Pedro Sula',dest0)}${destinosPara(x.pl||'San Pedro Sula').includes(dest0)?'':`<option selected>${esc(dest0)}</option>`}</select></div>`
+ ${tras?`<div class="fld"><label>Destino del traslado</label><select id="eDest">${destOpts(x.pl||'San Pedro Sula',destinosPara(x.pl||'San Pedro Sula').includes(dest0)?dest0:'__otro')}</select><input id="eDestO" placeholder="Escriba el destino" value="${destinosPara(x.pl||'San Pedro Sula').includes(dest0)?'':esc(dest0)}" style="margin-top:6px;display:${destinosPara(x.pl||'San Pedro Sula').includes(dest0)?'none':''}"></div>`
  :`<div class="fld auto"><label>Cliente</label><input id="eCli" autocomplete="off" value="${esc(x.cli)}"><div class="sug" id="eSug"></div></div>
  <div class="two"><div class="fld"><label>Asesor</label><select id="eAse">${[...new Set(asesAct().concat(x.ase?[x.ase]:[]))].map(a=>`<option ${a===x.ase?'selected':''}>${esc(a)}</option>`).join('')}</select></div><div class="fld"><label>Tipo de cliente</label><select id="eTipo">${['Distribuidor','Proyecto','Consumidor final'].concat(x.tipo&&!['Distribuidor','Proyecto','Consumidor final'].includes(x.tipo)?[x.tipo]:[]).map(t=>`<option ${t===x.tipo?'selected':''}>${esc(t)}</option>`).join('')}</select></div></div>`}
  <div class="two"><div class="fld"><label>Cantidad (${u})</label><input type="number" id="eCant" min="${Math.max(1,x.ent)}" value="${x.cant}"></div><div class="fld"><label>Fecha</label><input type="date" id="eFec" value="${iso(x.f)}"></div></div>
@@ -659,7 +662,8 @@ function editarProg(id){if(enCurso(id))return;const x=recs().find(z=>z.id===id);
   es.innerHTML=r.map(c=>`<div data-n="${esc(c.n)}"><span>${esc(c.n)}</span><small>${esc(c.a)} · ${esc(c.t)}</small></div>`).join('');es.style.display=r.length?'block':'none';
   es.querySelectorAll('div[data-n]').forEach(e=>e.onclick=()=>{const c=D.cli.find(k=>k.n===e.dataset.n);ec.value=c.n;if(asesAct().includes(c.a))$('#eAse').value=c.a;if(c.t)$('#eTipo').value=c.t;es.style.display='none'})};ec.onblur=()=>setTimeout(()=>{es.style.display='none'},200)}
  $('#eEqT').onchange=()=>{$('#eEqC').innerHTML='<option value="">— Lo define el despachador —</option>'+eqOpts($('#eEqT').value,'');chk()};
- const chk=()=>{const q=+$('#eCant').value||0,fv=$('#eFec').value,f=fv?fromIso(fv):x.f,sN=q-x.ent,sV=Math.max(0,x.cant-x.ent);let ok=q>0&&!!fv&&!!$('#eHora').value&&(tras||!!$('#eCli').value.trim()),cur=false,msg='';
+ const chk=()=>{const q=+$('#eCant').value||0,fv=$('#eFec').value,f=fv?fromIso(fv):x.f,sN=q-x.ent,sV=Math.max(0,x.cant-x.ent);if(tras)$('#eDestO').style.display=$('#eDest').value==='__otro'?'':'none';
+  let ok=q>0&&!!fv&&!!$('#eHora').value&&(tras?!!destVal('#eDest','#eDestO'):!!$('#eCli').value.trim()),cur=false,msg='';
   $('#eEqBox').style.display=$('#eTr').value==='P'?'':'none';
   if(q<x.ent){ok=false;msg=`✖ Ya se entregaron ${fmt(x.ent)}: la cantidad no puede ser menor.`}
   else if(sN>sV||f!==x.f){const l0=invLibre(x.prod,f,x.pl);
@@ -673,8 +677,8 @@ function editarProg(id){if(enCurso(id))return;const x=recs().find(z=>z.id===id);
   if($('#eCur'))$('#eCur').onchange=chk;
   if(cur&&!x.cur&&!($('#eCur')&&$('#eCur').checked))ok=false;
   const c=$('#eChk');c.style.display=msg?'':'none';c.className='check '+(msg.startsWith('✖')?'no':msg.startsWith('⚠')?'wa':'ok');c.innerHTML=msg;$('#eSave').disabled=!ok};
- ['#eCant','#eFec','#eHora','#eTr'].concat(tras?['#eDest']:['#eCli']).forEach(k=>{$(k).addEventListener('input',chk);$(k).addEventListener('change',chk)});
- $('#eSave').onclick=()=>{const tr=$('#eTr').value,rec={f:$('#eFec').value,h:$('#eHora').value,c:+$('#eCant').value,cli:tras?'Traslado → '+$('#eDest').value:$('#eCli').value.trim(),ase:tras?(x.ase||'Traslado interno'):$('#eAse').value,tipo:tras?'Traslado':$('#eTipo').value,tr,eqT:tr==='P'?$('#eEqT').value:'',eqC:tr==='P'?$('#eEqC').value:'',curado:!!($('#eCur')&&$('#eCur').checked)};
+ ['#eCant','#eFec','#eHora','#eTr'].concat(tras?['#eDest','#eDestO']:['#eCli']).forEach(k=>{$(k).addEventListener('input',chk);$(k).addEventListener('change',chk)});
+ $('#eSave').onclick=()=>{const tr=$('#eTr').value,rec={f:$('#eFec').value,h:$('#eHora').value,c:+$('#eCant').value,cli:tras?'Traslado → '+destVal('#eDest','#eDestO'):$('#eCli').value.trim(),ase:tras?(x.ase||'Traslado interno'):$('#eAse').value,tipo:tras?'Traslado':$('#eTipo').value,tr,eqT:tr==='P'?$('#eEqT').value:'',eqC:tr==='P'?$('#eEqC').value:'',curado:!!($('#eCur')&&$('#eCur').checked)};
   if(!rec.ase){toast('Elige el asesor');return}
   const neg=S.biz,nf=fromIso(rec.f);
   enFondo('ruta_editar',{id,rec},`${id} actualizado`,()=>enRec(neg,id,y=>{Object.assign(y,{f:nf,h:rec.h,cant:rec.c,cli:rec.cli,ase:rec.ase,tipo:rec.tipo,tr:rec.tr,eqT:rec.eqT,eqC:rec.eqC});if(rec.curado)y.cur='Sí';if(y.ent>0&&y.ent>=y.cant)y.st='ent'}));
@@ -727,7 +731,7 @@ function fotoInput(id){return `<div class="photo"><div id="${id}P" class="muted"
  <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn sm" onclick="$('#${id}C').click()">📷 Tomar foto</button><button type="button" class="btn sec sm" onclick="$('#${id}').click()">🖼 Elegir de la galería</button></div>
  <input type="file" id="${id}C" accept="image/*" capture="environment" style="display:none" onchange="leerFoto(this,'${id}P')"><input type="file" id="${id}" accept="image/*" style="display:none" onchange="leerFoto(this,'${id}P')"></div>`}
 function leerFoto(inp,pid){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=async()=>{FOTO=await reducirFoto(r.result);$('#'+pid).innerHTML=`<img src="${FOTO}">✔ Foto lista · si quiere cambiarla, use los botones`;inp.value=''};r.readAsDataURL(f)}
-function ejecutar(id){if(enCurso(id))return;const x=recs().find(x=>x.id===id);FOTO=null;
+function ejecutar(id){if(enCurso(id))return;const x=recs().find(x=>x.id===id);FOTO=null;const tras=x.tipo==='Traslado',eqA=D.eqs.find(e=>e.c===x.eqC)||{};
  if(x.f!==TODAY&&pd(x.f)>pd(TODAY)){detalle(id);return}
  const bloq=S.biz==='P'&&(!x.cal||!x.cal.ok);
  const eqs=D.eqs.filter(e=>x.eqT?e.t===x.eqT:true);
@@ -738,32 +742,78 @@ function ejecutar(id){if(enCurso(id))return;const x=recs().find(x=>x.id===id);FO
  ${autDe(x.id)?`<div class="check wa">⏳ <b>Pidió despachar ${fmt(autDe(x.id).cant)}</b> (más que el saldo). Espere la autorización de Fernando; cuando llegue, registre esa cantidad.</div>`:''}
  <div class="two"><div class="fld"><label>Cantidad despachada</label><input type="number" id="eCant" value="${saldo(x)}" min="1"><div class="h">Normalmente igual o menor al saldo (${fmt(saldo(x))}); si es menor, el resto queda como saldo y se avisa a Fernando. Hasta ${Math.round((CFG.tolerancia||.1)*100)} % más solo con autorización de Fernando.</div></div>
  <div class="fld"><label>Fecha y hora del registro</label><input class="ro" readonly value="${fechaLarga()} · ${nowHM()}"><div class="h">Se toman solas del dispositivo al guardar.</div></div></div>
- ${x.tr==='P'?`<div class="check ok" style="margin-top:0">🚚 <b>Transportes Platino:</b> el equipo y el motorista quedan en la boleta de SAP.</div>`:
+ ${tras?`<div class="check ok" style="margin-top:0">⇄ <b>Traslado a ${esc(x.cli.replace(/^Traslado → /,''))}.</b> Llene los datos de la boleta de remisión: al guardar se genera el PDF.</div>
+ <div class="two"><div class="fld"><label>Motorista</label><input id="tMot" value="${esc(eqA.m||'')}" placeholder="Nombre completo"></div><div class="fld"><label>DNI o licencia del motorista</label><input id="tDni" value="${esc(eqA.dni||'')}"></div></div>
+ <div class="two"><div class="fld"><label>Placa</label><input id="tPla" style="text-transform:uppercase"></div><div class="fld"><label>Vehículo <span class="muted" style="font-weight:400">(tipo, marca y color)</span></label><input id="tVeh" value="${esc(x.eqT||'')}"></div></div>
+ <div class="two"><div class="fld"><label>Transportista</label><input id="tTra" value="${x.tr==='P'?'Transportes Platino':''}" placeholder="Empresa o persona que transporta"></div><div class="fld"><label>RTN del transportista <span class="muted" style="font-weight:400">(opcional)</span></label><input id="tRtn" inputmode="numeric"></div></div>
+ <div class="two"><div class="fld"><label>N.º de documento SAP del traslado</label><input id="eBol" placeholder="Obligatorio"></div><div class="fld"><label>Foto de la carga <span class="muted" style="font-weight:400">(obligatoria)</span></label>${fotoInput('eFoto')}</div></div>`:` ${x.tr==='P'?`<div class="check ok" style="margin-top:0">🚚 <b>Transportes Platino:</b> el equipo y el motorista quedan en la boleta de SAP.</div>`:
  `<div class="check ok" style="margin-top:0">🚚 <b>Transporte del cliente:</b> los datos del motorista y del vehículo quedan en la boleta de SAP.</div>`}
- <div class="two"><div class="fld"><label>N.º de boleta SAP</label><input id="eBol" inputmode="numeric" placeholder="Obligatorio"><div class="h">Es la referencia para ver en SAP todo lo del despacho.</div></div><div class="fld"><label>Foto de la carga</label>${fotoInput('eFoto')}</div></div>
- <div class="two"><div class="fld"><label>Unidades de reposición <span class="muted" style="font-weight:400">(opcional)</span></label><input type="number" id="eRep" min="0" value="${x.repo||''}" placeholder="0"><div class="h">Producto que se repone al cliente (${esc(x.prod)}). Sale del inventario como «Reposición a cliente» con la misma boleta; no cuenta como despacho.</div></div>
- <div class="fld"><label>Notas <span class="muted" style="font-weight:400">(opcional)</span></label><textarea id="eNot" rows="2"></textarea></div></div>
- <button class="btn dk" style="width:100%" id="eSave">Registrar despacho</button></fieldset>
+ <div class="two"><div class="fld"><label>N.º de boleta SAP</label><input id="eBol" inputmode="numeric" placeholder="Obligatorio"><div class="h">Es la referencia para ver en SAP todo lo del despacho.</div></div><div class="fld"><label>Foto de la carga</label>${fotoInput('eFoto')}</div></div>`}
+ ${tras?'':`<div class="two"><div class="fld"><label>Unidades de reposición <span class="muted" style="font-weight:400">(opcional)</span></label><input type="number" id="eRep" min="0" value="${x.repo||''}" placeholder="0"><div class="h">Producto que se repone al cliente (${esc(x.prod)}). Sale del inventario como «Reposición a cliente» con la misma boleta; no cuenta como despacho.</div></div>
+ `}<div class="fld"><label>Notas <span class="muted" style="font-weight:400">(opcional)</span></label><textarea id="eNot" rows="2"></textarea></div>${tras?'':'</div>'}
+ <button class="btn dk" style="width:100%" id="eSave">${tras?'Registrar traslado y generar boleta PDF':'Registrar despacho'}</button></fieldset>
  ${x.st==='prog'&&!x.ent&&pd(x.f)<=pd(TODAY)?`<button class="btn sec" style="width:100%;margin-top:8px" onclick="noVino('${x.id}')">✕ El cliente no vino · quitar de pendientes</button>`:''}`);
  if(!bloq)$('#eSave').onclick=async()=>{const c=+$('#eCant').value||0;if(c<=0){toast('Escribe la cantidad');return}
   const tope=saldo(x)+Math.floor(x.cant*(CFG.tolerancia||.1));if(c>tope){toast(`No se permite: el máximo con autorización es ${fmt(tope)} (${Math.round((CFG.tolerancia||.1)*100)} % sobre lo programado)`);return}
   const eq=x.tr==='P'?(x.eqC||''):'';
   const dni='';if(!$('#eBol').value.trim()){toast('Escribe el número de boleta SAP');$('#eBol').focus();return}
-  const repo=Math.max(0,Math.round(+$('#eRep').value||0));
+  const repo=$('#eRep')?Math.max(0,Math.round(+$('#eRep').value||0)):0;
   const foto=FOTO,rec={c,eq,dni,mot:'',placa:$('#ePla')?$('#ePla').value.trim():'',bol:$('#eBol').value.trim(),nota:$('#eNot').value.trim(),foto,habilitar:false,repo};
+  if(tras){const v=k=>($('#'+k).value||'').trim(),falta=[['tMot','el motorista'],['tDni','el DNI o licencia'],['tPla','la placa'],['tVeh','el vehículo'],['tTra','el transportista']].find(([k])=>!v(k));
+   if(falta){toast('Falta '+falta[1]);$('#'+falta[0]).focus();return}if(!FOTO){toast('La foto de la carga es obligatoria en los traslados');return}
+   Object.assign(rec,{mot:v('tMot'),dni:v('tDni'),placa:v('tPla').toUpperCase(),rem:{veh:v('tVeh'),tra:v('tTra'),rtn:v('tRtn')}})}
   if(c>saldo(x)&&!confirm(`Va a despachar ${fmt(c)}, más que el saldo (${fmt(saldo(x))}). Se pedirá autorización a Fernando y deberá esperar su respuesta. ¿Continuar?`))return;
   if(c>saldo(x)){/* exceso: espera la respuesta del servidor (puede quedar pendiente de autorización) */
    const j=await guardar('ruta_despachar',{id,rec});if(!j)return;
-   render();const y=recs().find(z=>z.id===id);if(y){const k=y.entregas.findIndex(e=>e.id===j.entrega.id);if(k>=0){y.entregas[k].fotoLocal=foto;recibo(id,k)}}
+   render();const y=recs().find(z=>z.id===id);if(y){const k=y.entregas.findIndex(e=>e.id===j.entrega.id);if(k>=0){y.entregas[k].fotoLocal=foto;(tras?boletaTras:recibo)(id,k)}}
    toast('Despacho registrado');return}
   /* 25-nov: en segundo plano. El comprobante sale al instante con lo registrado en el teléfono. */
-  const neg=S.biz,eid='⏳'+(++tmpN),ent={id:eid,fe:TODAY,h:nowHM(),c,eq,placa:rec.placa,mot:'',dni:'',bol:rec.bol,nota:rec.nota,u:S.user.n,fotoLocal:foto,repo:rec.repo||0};
+  const neg=S.biz,eid='⏳'+(++tmpN),ent={id:eid,fe:TODAY,h:nowHM(),c,eq,placa:rec.placa,mot:rec.mot,dni:rec.dni,rem:rec.rem||null,bol:rec.bol,nota:rec.nota,u:S.user.n,fotoLocal:foto,repo:rec.repo||0};
   const loc=()=>enRec(neg,id,y=>{if(y.entregas.some(e=>e.id===eid))return;y.entregas.push(Object.assign({},ent));y.ent+=c;const sl=Math.max(0,y.cant-y.ent);y.st=sl>0?'par':'ent';y.sol=sl>0;if(sl>0&&!y.causa)y.causa='Cliente retira una parte'});
   const quedan=Math.max(0,saldo(x)-c);
   enFondo('ruta_despachar',{id,rec},quedan>0?`Despacho guardado. Quedó un saldo de ${fmt(quedan)}; se avisó a Fernando Murillo.`:'Despacho guardado'+(rec.repo?` · reposición ${fmt(rec.repo)}`:''),loc,
    j=>{enRec(neg,id,y=>{const e=y.entregas.find(e=>e.id===eid);if(e&&j.entrega)e.id=j.entrega.id})});
-  render();const y=recs().find(z=>z.id===id);if(y){const k=y.entregas.findIndex(e=>e.id===eid);if(k>=0)recibo(id,k)}}}
+  render();const y=recs().find(z=>z.id===id);if(y){const k=y.entregas.findIndex(e=>e.id===eid);if(k>=0)(tras?boletaTras:recibo)(id,k)}}}
 
+/* 12-dic (Diego): boleta de remisión en PDF de los traslados (jsPDF desde cdnjs). Se genera sola al registrar el traslado y se puede volver a bajar desde el detalle. */
+let JSPDFP=null;
+function cargarJsPDF(){return JSPDFP||(JSPDFP=new Promise((ok,ko)=>{if(window.jspdf)return ok();const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';sc.onload=ok;sc.onerror=()=>{JSPDFP=null;ko(new Error('No se pudo cargar el generador de PDF. Revise la conexión.'))};document.head.appendChild(sc)}))}
+function pdfTraslado(x,e,i){const {jsPDF}=window.jspdf,d=new jsPDF({unit:'mm',format:'letter'}),W=215.9,M=14,R=e.rem||{},u=BIZ[S.biz].u;
+ const ori=S.biz==='B'?'Planta de Bloques · San Pedro Sula':'Prefabricados · '+(x.pl||'San Pedro Sula'),dest=x.cli.replace(/^Traslado → /,''),fol=x.id+'-'+(i+1);
+ const t=(txt,xx,yy,o)=>d.text(String(txt==null||txt===''?'—':txt),xx,yy,o||{});
+ d.setFillColor(249,214,0);d.rect(0,0,W,4,'F');
+ if(window.LOGO_L){try{const pr=d.getImageProperties(LOGO_L),h=17;d.addImage(LOGO_L,'PNG',M,8,pr.width*h/pr.height,h)}catch(er){}}
+ d.setTextColor(18,19,15);d.setFont('helvetica','bold');d.setFontSize(16);t('BOLETA DE REMISIÓN',W-M,14,{align:'right'});
+ d.setFont('helvetica','normal');d.setFontSize(10);t('Traslado entre establecimientos · '+BIZ[S.biz].n,W-M,20,{align:'right'});
+ d.setFont('helvetica','bold');d.setFontSize(12);t('N.º '+fol,W-M,27,{align:'right'});
+ let y=33;d.setDrawColor(249,214,0);d.setLineWidth(1);d.line(M,y,W-M,y);y+=8;
+ const sec=(titulo,rows)=>{d.setFillColor(244,244,241);d.rect(M,y-5,W-2*M,7,'F');d.setFont('helvetica','bold');d.setFontSize(10);d.setTextColor(18,19,15);t(titulo,M+2,y);y+=7;
+  const cw=(W-2*M)/2;rows.forEach((r,k)=>{const cx=M+2+(k%2)*cw;d.setFont('helvetica','normal');d.setFontSize(8);d.setTextColor(107,108,104);t(r[0],cx,y);
+   d.setFont('helvetica','bold');d.setFontSize(10.5);d.setTextColor(29,30,26);t(d.splitTextToSize(String(r[1]||'—'),cw-6)[0],cx,y+5);if(k%2===1||k===rows.length-1)y+=12});y+=2};
+ sec('Datos del traslado',[['Fecha de emisión',e.fe+' · '+e.h],['Fecha y hora de inicio del traslado',e.fe+' · '+e.h],['Punto de partida',ori],['Punto de llegada',dest],['Documento SAP',e.bol],['Despacho',x.id+(x.f?' · programado el '+x.f:'')]]);
+ d.setFillColor(18,19,15);d.rect(M,y-5,W-2*M,7,'F');d.setTextColor(255,255,255);d.setFont('helvetica','bold');d.setFontSize(9.5);
+ t('Cantidad',M+2,y);t('Unidad',M+32,y);t('Descripción',M+62,y);y+=8;d.setTextColor(29,30,26);d.setFont('helvetica','normal');d.setFontSize(11);
+ t(fmt(e.c),M+2,y);t(u,M+32,y);t(x.prod,M+62,y);y+=3;d.setDrawColor(221,221,221);d.setLineWidth(.3);d.line(M,y,W-M,y);y+=9;
+ sec('Transporte',[['Transportista',R.tra],['RTN del transportista',R.rtn||'—'],['Motorista',e.mot],['DNI o licencia',e.dni],['Vehículo',R.veh],['Placa',e.placa]].concat(e.eq?[['Equipo Platino',e.eq]]:[]));
+ if(e.nota){d.setFont('helvetica','normal');d.setFontSize(8);d.setTextColor(107,108,104);t('Notas',M+2,y);d.setFontSize(10);d.setTextColor(29,30,26);const ln=d.splitTextToSize(e.nota,W-2*M-4).slice(0,3);d.text(ln,M+2,y+5);y+=6+ln.length*5}
+ const fy=242,disp=fy-y-8;
+ if(e.fotoLocal&&disp>25){try{const pr=d.getImageProperties(e.fotoLocal);let h=Math.min(disp,80),w=pr.width*h/pr.height;if(w>W-2*M){w=W-2*M;h=pr.height*w/pr.width}
+   d.setFont('helvetica','normal');d.setFontSize(8);d.setTextColor(107,108,104);t('Foto de la carga',M+2,y);d.addImage(e.fotoLocal,/png/i.test(e.fotoLocal.slice(0,20))?'PNG':'JPEG',M+2,y+2,w,h)}catch(er){}}
+ else if(e.foto&&/^http/.test(e.foto)){d.setFont('helvetica','normal');d.setFontSize(9);d.setTextColor(58,110,165);d.textWithLink('Ver la foto de la carga',M+2,y+2,{url:e.foto})}
+ d.setDrawColor(29,30,26);d.setLineWidth(.3);const cw=(W-2*M-20)/3;
+ [['Entregado por',e.u],['Motorista',e.mot],['Recibido por','Nombre, firma y fecha']].forEach((f,k)=>{const cx=M+k*(cw+10);d.line(cx,fy+14,cx+cw,fy+14);d.setFont('helvetica','bold');d.setFontSize(9);d.setTextColor(29,30,26);t(f[0],cx+cw/2,fy+19,{align:'center'});d.setFont('helvetica','normal');d.setFontSize(8);d.setTextColor(107,108,104);t(f[1],cx+cw/2,fy+23,{align:'center'})});
+ d.setFontSize(7.5);d.setTextColor(150,150,145);t('Generado en Duracreto 360 el '+new Date().toLocaleString('es-HN')+' por '+S.user.n,W/2,273,{align:'center'});
+ return d.output('blob')}
+async function boletaTras(id,i){const x=recs().find(z=>z.id===id),e=x&&x.entregas[i];if(!e)return;
+ modal('Boleta de remisión · '+x.id,`<p id="bpM" style="margin-top:0">Generando la boleta en PDF…</p><div class="share" id="bpB" style="display:none"><button class="btn dk" id="bpD">⬇ Descargar PDF</button><button class="btn wa" id="bpS">Compartir</button></div>
+ <p class="muted" style="font-size:11px">Imprímala o compártala con el motorista; quien recibe firma en el destino.${e.foto&&/^http/.test(e.foto)?` La foto queda en Drive: <a target="_blank" href="${esc(e.foto)}">ver foto</a>.`:''}</p>`);
+ try{await cargarJsPDF();const blob=pdfTraslado(x,e,i),name=`Boleta_remision_${x.id}-${i+1}.pdf`,url=URL.createObjectURL(blob);
+  $('#bpM').innerHTML=`✔ Boleta <b>${x.id}-${i+1}</b> lista · ${esc(x.cli)} · ${fmt(e.c)} ${esc(x.prod)}`;$('#bpB').style.display='';
+  const bajarPdf=()=>{const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove()};$('#bpD').onclick=bajarPdf;
+  const f=new File([blob],name,{type:'application/pdf'});
+  if(navigator.canShare&&navigator.canShare({files:[f]}))$('#bpS').onclick=()=>navigator.share({files:[f],title:'Boleta de remisión '+x.id}).catch(()=>{});else $('#bpS').style.display='none';
+  bajarPdf()}
+ catch(err){$('#bpM').textContent='✖ '+err.message}}
 /* El cliente no vino (17-nov): el despachador lo quita de pendientes con su causa. Si vuelve, Fernando lo programa de nuevo. Los parciales siguen yendo a Fernando. */
 function noVino(id){const x=recs().find(z=>z.id===id);const cs=(D.cau||[]).map(c=>c.c).filter(c=>!/reprogram/i.test(c));
  modal('El cliente no vino · '+x.id,`<p style="margin-top:0"><b>${esc(x.cli)}</b> · ${fmt(x.cant)} ${esc(x.prod)} · programado el ${x.f}</p>
