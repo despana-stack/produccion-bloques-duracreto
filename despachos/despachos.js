@@ -83,9 +83,16 @@ const esTmp=id=>String(id||'').startsWith('⏳');
 function enCurso(id){if(!esTmp(id))return false;toast('Aún se está guardando; en unos segundos ya se puede abrir.');return true}
 function estadoCola(){const n=COLA.length,e=$('#cola');if(e){e.style.display=n?'':'none';e.textContent='Guardando…'+(n>1?' ('+n+')':'')}
  $('#bReload').classList.toggle('spin',!!n||refrescando)}
-function enFondo(action,payload,okMsg,local,after){const t={action,payload:Object.assign({neg:S.biz},payload),okMsg,local,after,neg:S.biz};
+/* 14-dic (caso Yobellssy, PF-00152): lo que se guarda en segundo plano queda también en el teléfono hasta que el servidor confirma.
+   Si se cierra la app antes, al volver a abrirla se reenvía solo. Cada guardado lleva una clave única (_k) y el servidor no lo repite. */
+const COLA_K=()=>'dc_ruta_cola_'+(S.user.u||S.user.n||'');
+function guardarCola(){const L=COLA.map(t=>({action:t.action,payload:t.payload,okMsg:t.okMsg,neg:t.neg}));if(!L.length){store.del(COLA_K());return}
+ if(!store.set(COLA_K(),L))store.set(COLA_K(),L.map(t=>Object.assign({},t,{payload:Object.assign({},t.payload,{rec:t.payload.rec&&t.payload.rec.foto?Object.assign({},t.payload.rec,{foto:''}):t.payload.rec})})))}
+function reanudarCola(){const L=store.get(COLA_K());if(!Array.isArray(L)||!L.length)return;store.del(COLA_K());
+ L.forEach(t=>COLA.push(Object.assign({},t,{reenvio:1})));toast(`Enviando ${L.length} registro${L.length>1?'s':''} que no alcanzó a guardarse la última vez…`);guardarCola();estadoCola();colaCorre()}
+function enFondo(action,payload,okMsg,local,after){const t={action,payload:Object.assign({neg:S.biz,_k:Date.now().toString(36)+Math.random().toString(36).slice(2,9)},payload),okMsg,local,after,neg:S.biz};
  if(local){try{local()}catch(e){console.error(e)}}
- COLA.push(t);estadoCola();colaCorre();return true}
+ COLA.push(t);guardarCola();estadoCola();colaCorre();return true}
 function toastErr(t){toast(t);clearTimeout($('#toast')._t);$('#toast')._t=setTimeout(()=>$('#toast').style.display='none',9000)}
 async function colaCorre(){if(colaOn)return;colaOn=true;let err=false;
  while(COLA.length){const t=COLA[0];
@@ -94,8 +101,9 @@ async function colaCorre(){if(colaOn)return;colaOn=true;let err=false;
    if(!j.ok&&(j.ocupado||/candado/i.test(j.error||''))&&(t.intentos=(t.intentos||0)+1)<=4){toast('Guardando… el sistema está ocupado, reintentando ('+t.intentos+')');await new Promise(r=>setTimeout(r,4000*t.intentos));continue}
    if(!j.ok){err=true;if(j.pendiente)espera(j.error);else toastErr('✖ No se guardó: '+esc(j.error||'error del servidor'))}
    else{if(t.after)try{t.after(j)}catch(e){console.error(e)}if(t.okMsg&&!COLA[1])toast('✔ '+t.okMsg)}}
-  catch(e){err=true;toastErr('✖ No se guardó ('+esc(e.message)+'). Revise la conexión e intente de nuevo.')}
-  COLA.shift();estadoCola()}
+  catch(e){/* 14-dic: sin señal no se pierde: queda en el teléfono y se reintenta solo cada 20 s (y al volver a abrir la app) */
+   toastErr('Sin conexión: lo registrado queda guardado en este teléfono y se enviará solo cuando vuelva la señal.');colaOn=false;estadoCola();setTimeout(colaCorre,20000);return}
+  COLA.shift();guardarCola();estadoCola()}
  colaOn=false;
  if(refrescando)refPend=true;else refrescoFondo()}
 addEventListener('beforeunload',e=>{if(COLA.length){e.preventDefault();e.returnValue=''}});
@@ -1321,8 +1329,8 @@ async function nuevoEquipo(){const c=(prompt('Código del equipo (ej. R-12)')||'
 
 (async function boot(){
  const c=cargaForzada()?null:leerCacheR();
- if(c&&c.neg[S.biz]){try{S.user.biz.forEach(b=>{if(c.neg[b])aplicarNeg(b,c.neg[b])});trasCargar();CARGADO=c.t||1;$('#carga').remove();render();refrescoFondo();return}catch(e){console.error(e)}}
- try{const {resto}=await cargarTodo(true);$('#carga').remove();render();await resto;if(!$('#mod').classList.contains('on'))refrescarVista()}
+ if(c&&c.neg[S.biz]){try{S.user.biz.forEach(b=>{if(c.neg[b])aplicarNeg(b,c.neg[b])});trasCargar();CARGADO=c.t||1;$('#carga').remove();render();refrescoFondo();reanudarCola();return}catch(e){console.error(e)}}
+ try{const {resto}=await cargarTodo(true);$('#carga').remove();render();reanudarCola();await resto;if(!$('#mod').classList.contains('on'))refrescarVista()}
  catch(e){if(e.message!=='sesion'&&$('#carga'))$('#cargaT').innerHTML=esc(e.message)+'<br><button class="btn" style="margin-top:12px" onclick="location.reload()">Reintentar</button>'}})();
 setInterval(()=>{if(document.visibilityState==='visible'&&CARGADO&&Date.now()-CARGADO>300000&&!$('#mod').classList.contains('on'))refrescoFondo()},30000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&CARGADO&&Date.now()-CARGADO>300000&&!$('#mod').classList.contains('on'))refrescoFondo()});
