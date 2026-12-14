@@ -272,7 +272,7 @@ function renderRegistro(){
       <span class="note">${a?`${a.c?esc(a.c):'Causa por definir'}${a.e?' · '+esc(a.e):''} · desde las ${h12(a.i)}${a.f!==D.hoy?' del '+dm(a.f):''} · avisó ${esc(String(a.n).split(' ')[0])}`:ta?`${esc(ta.t.t)} · ${h12(ta.t.i)} a ${h12(ta.t.f)}`:p.est==='Operando'?'Fuera de turno':'No se reporta mientras esté en reparación'}</span>
       ${can('paro')?(a?`<button class="btn small dark" data-cerrar="${esc(a.id)}">Terminar paro</button>`:activa(p)?`<button class="bell" data-bell="${esc(p.n)}" aria-label="Avisar paro en ${esc(p.n)}">${IC.bell}<span>Avisar paro</span></button>`:''):''}</div>`}).join('')}</div>
    <div class="tiles">
-    ${can('prod')&&D.plantas.some(p=>p.mi&&activa(p))?`<button class="tile t1" data-f="carga"><div class="ic">${IC.tolva}</div><div><b>Carga a tolva</b><span>Cubetas de material que entra, cada hora (trituradoras y cribas)</span></div></button>`:''}
+    ${can('prod')&&D.plantas.some(p=>p.mi&&activa(p))?`<button class="tile t1" data-f="carga"><div class="ic">${IC.tolva}</div><div><b>Carga a tolva</b><span>Cubetas de material integral, cada hora (trituradoras)</span></div></button>`:''}
     ${can('prod')?`<button class="tile t5" data-f="prodq"><div class="ic">${IC.turno}</div><div><b>Producción</b><span>Producto terminado por pila, al terminar cada turno</span></div></button>`:''}
     ${can('paro')?`<button class="tile t4" data-f="paro"><div class="ic">${IC.paro}</div><div><b>Reportar paro</b><span>Un paro que ya pasó: inicio, fin y causa</span></div></button>`:''}
     <div class="tile t3 prox-t" aria-disabled="true"><div class="ic">${IC.diesel}</div><div><b>Diésel</b><span>Despachos del camión cisterna por equipo</span></div><span class="prox">Próximamente</span></div>
@@ -336,7 +336,7 @@ function formCarga(){if(!F||F.k!=='carga')nuevaCarga();
   const p=plantaDe(F.planta),ts=turnosReg(F.planta,F.fecha);if(!ts.find(t=>t.t===F.turno)){F.turno=ts[0].t;sugerirHoras()}
   const t=ts.find(x=>x.t===F.turno),cs=D.alim.filter(a=>a.f===F.fecha&&a.pl===F.planta&&a.t===F.turno).sort((a,b)=>rel(a.i,t?t.i:'00:00')-rel(b.i,t?t.i:'00:00'));
   $('#main').innerHTML=`<div class="col">${formHead('Carga a tolva','Cubetas de material integral que entraron a la tolva')}
-   <div class="field" data-k="planta"><span class="lbl">Planta</span>${choice('cPlanta',D.plantas.filter(x=>x.mi).map(x=>[x.n,esc(x.n),activa(x)?esc(x.alim):esc(x.est)]),F.planta)}<span class="hint">En las cribas también se cuentan las cubetadas de material que entran.</span></div>
+   <div class="field" data-k="planta"><span class="lbl">Planta</span>${choice('cPlanta',D.plantas.filter(x=>x.mi).map(x=>[x.n,esc(x.n),activa(x)?esc(x.alim):esc(x.est)]),F.planta)}<span class="hint">Las cribas no llevan carga a tolva: su integral es igual a lo que producen.</span></div>
    <div class="field" data-k="fecha"><label for="fFecha">Fecha en que empezó el turno</label><input class="in-ctl" type="date" id="fFecha" value="${F.fecha}" max="${D.hoy}" ${minFecha()?`min="${minFecha()}"`:''}></div>
    <div class="field" data-k="turno"><span class="lbl">Turno</span>${choice('cTurno',ts.map(x=>[x.t,esc(x.t),x.extra?'Cualquier hora del día':h12(x.i)+' a '+h12(x.f)]),F.turno)}${avisoExtra(ts)}</div>
    <div class="field" data-k="op"><label for="fOp">Operador de controles</label><select class="in-ctl" id="fOp">${opsOpts(F.op)}</select><span class="hint">Si rotaron, elija quién operó la planta en esa hora.</span></div>
@@ -496,7 +496,7 @@ function tarjetaTurno(x){const rel=x.cap?x.m3/x.cap:0,c=nivel(rel),pend=x.r&&x.r
    ${x.r||x.est==='falta'||x.est==='rep'?`<div class="big num">${fmt(x.m3)} <span class="note" style="font-size:13px;font-weight:500">${x.cap?'m³ de '+fmt(x.cap)+' de meta':x.extra?'m³ · no suma a la meta':'m³ · '+esc(x.p.est)+' (fuera de la meta)'}</span></div>
    <div class="bar"><i style="width:${Math.min(100,rel*100)}%;background:var(--${c})"></i></div>`:''}
    <div class="kv num"><div><b style="color:var(--${x.r||x.est==='falta'||x.est==='rep'?c:'muted'})">${x.cap&&(x.r||x.est==='falta'||x.est==='rep')?Math.round(rel*100)+'%':'–'}</b>De la meta del turno</div><div><b>${x.r&&x.h?fmt1(x.m3/x.h):'–'}</b>m³ por hora${x.h?' ('+fmt1(x.h)+' h'+(x.extra?' de carga':'')+')':''}</div>
-    <div><b style="${x.paro?'color:var(--bad)':''}">${x.paro?durTxt(x.paro):'0 min'}${x.abierto?' + en curso':''}</b>Paros</div><div><b>${x.p.mi?fmt(x.cub)+' cub.':'–'}</b>${x.p.mi?'Integral a tolva':'Criba: sin integral'}</div></div></section>`}
+    <div><b style="${x.paro?'color:var(--bad)':''}">${x.paro?durTxt(x.paro):'0 min'}${x.abierto?' + en curso':''}</b>Paros</div><div><b>${x.p.mi?fmt(x.cub)+' cub.':'–'}</b>${x.p.mi?'Integral a tolva':'Criba: integral = producción'}</div></div></section>`}
 function renderRep(){
   const fechas=[...new Set(D.rep.concat(D.paros).concat(D.alim).filter(r=>enPlanta(r.pl,PL)).map(r=>r.f).concat([D.hoy]))].filter(f=>f>=D.desde).sort().reverse();
   if(!repF||!fechas.includes(repF))repF=fechas.find(f=>D.rep.some(r=>r.f===f&&enPlanta(r.pl,PL)))||D.hoy;
