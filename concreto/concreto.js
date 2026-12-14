@@ -231,6 +231,7 @@ function renderDash(){
    <section class="card s6"><h3>Por resistencia</h3><p class="cap">m³ agrupados por resistencia (PSI) y MR de pavimento</p>
     ${rs.length?`<div class="hbars">${rs.map(([n,v])=>`<div><span>${esc(n)}</span><i><b style="width:${v/rsx*100}%;background:#2a78d6"></b></i><em class="num">${fmt(v)} · ${Math.round(pct(v,tot))}%</em></div>`).join('')}</div>`:'<p class="note">Sin despachos.</p>'}
     ${mixPl.length>1?`<h3 style="margin-top:18px">Participación por planta</h3><div class="mixbar">${mixPl.map(([n,v])=>`<i style="flex:${v};background:${colPl(n)}" title="${esc(n)}: ${fmt(v)} m³ (${Math.round(pct(v,tot))}%)"></i>`).join('')}</div><div class="legend" style="margin-top:8px">${mixPl.map(([n,v])=>`<span><i style="background:${colPl(n)}"></i>${esc(n.replace(/\s*\(.*\)$/,''))} ${Math.round(pct(v,tot))}%</span>`).join('')}</div>`:''}</section>
+   ${cajaTipos(desde,hasta)}
   </div>`;
   $('#fm').onchange=e=>{DS.mes=e.target.value;renderDash()};
   $('#fp').onchange=e=>{PL=e.target.value;store.set(PLK,PL);renderDash()};
@@ -300,6 +301,24 @@ function panelPush(){const md=$('#modal'),on=pushActivo(),den=pushSoportado()&&N
     catch(e){b.disabled=false;b.textContent='Activar avisos';toast({ios:'Primero instale la app en la pantalla de inicio.',denegado:'No se dio permiso para notificaciones.',nosoporta:'Este navegador no admite notificaciones.'}[e.message]||'No se pudo activar: '+e.message)}};
   if($('#pPrueba'))$('#pPrueba').onclick=async()=>{try{const j=await api('probarPush');toast(j.ok&&j.enviados?'Prueba enviada. Debe llegar en unos segundos.':'No se pudo enviar: '+(j.error||'sin dispositivos registrados'))}catch(e){toast('Sin conexión.')}};
   if($('#pOff'))$('#pOff').onclick=async()=>{await desactivarPush();md.hidden=true;toast('Notificaciones desactivadas en este dispositivo.');render()}}
+
+/* Dashboard · Por tipo de diseño (14-dic): clientes y m³ del mes por tipo A, B, C o sin definir (respuestas de Calidad por cliente + concreto) */
+const TIPOS_DEF=[['A','Tipo A','#1F6FD1'],['B','Tipo B','#7A52C7'],['C','Tipo C','#C2692B'],['P','Sin definir','#A0A19F']];
+function cajaTipos(desde,hasta){
+  const td=D.tiposDesde||'2026-12-01';
+  if(hasta<td)return`<section class="card s12"><h3>Por tipo de diseño</h3><p class="note">Calidad empezó a registrar el tipo de diseño (A, B o C) en ${mesN(td.slice(0,7)).toLowerCase()}. Elija ese mes o uno posterior.</p></section>`;
+  const L=(D.cli||[]).filter(x=>x.f>=desde&&x.f<=hasta&&enPlanta(x.pl,PL));
+  if(!L.length)return`<section class="card s12"><h3>Por tipo de diseño</h3><p class="note">Sin despachos de concreto en este periodo.</p></section>`;
+  const g={};TIPOS_DEF.forEach(([t])=>g[t]={cli:new Set(),q:0,n:0});const todos=new Set();
+  L.forEach(x=>{const t=(D.tipos||{})[x.k]||'P',cc=x.k.split('|')[0];g[t].cli.add(cc);g[t].q+=x.q;g[t].n+=x.n;todos.add(cc)});
+  const qT=suma(L,'q'),nT=todos.size,R=TIPOS_DEF.map(([t,nom,col])=>({t,nom,col,c:g[t].cli.size,q:g[t].q,n:g[t].n})).filter(x=>x.c||x.t!=='P');
+  return`<section class="card s12"><h3>Por tipo de diseño</h3><p class="cap">${esc(plTxt())} · clientes y m³ del periodo según el tipo de diseño que confirmó Calidad para cada cliente y concreto. Un cliente con concretos de distinto tipo cuenta en cada tipo.</p>
+   <div class="mixbar" style="height:18px;margin:6px 0 8px">${R.filter(x=>x.q).map(x=>`<i style="flex:${x.q};background:${x.col}" title="${x.nom}: ${fmt(x.q)} m³ (${Math.round(pct(x.q,qT))}%)"></i>`).join('')}</div>
+   <div class="legend" style="margin-bottom:10px">${R.filter(x=>x.q).map(x=>`<span><i style="background:${x.col}"></i>${x.nom} ${Math.round(pct(x.q,qT))}% del volumen</span>`).join('')}</div>
+   <div class="tbl"><table><thead><tr><th>Tipo</th><th style="text-align:right">Clientes</th><th style="text-align:right">% de clientes</th><th style="text-align:right">Volumen (m³)</th><th style="text-align:right">% del volumen</th><th style="text-align:right">Viajes</th><th style="text-align:right">m³ por viaje</th></tr></thead><tbody>
+   ${R.map(x=>`<tr class="${x.q?'':'cero'}"><td>${x.t==='P'?`<span class="tpo tpoP">Sin definir</span>`:`<span class="tpo tpo${x.t}">${x.t}</span>`}</td><td class="num" style="text-align:right">${fmt(x.c)}</td><td class="num" style="text-align:right">${fmt1(pct(x.c,nT))} %</td><td class="num" style="text-align:right"><b>${fmt(x.q)}</b></td><td class="num" style="text-align:right">${fmt1(pct(x.q,qT))} %</td><td class="num" style="text-align:right">${fmt(x.n)}</td><td class="num" style="text-align:right">${x.n?fmt1(x.q/x.n):'–'}</td></tr>`).join('')}
+   <tr class="tot"><td><b>Total</b></td><td class="num" style="text-align:right"><b>${fmt(nT)}</b></td><td></td><td class="num" style="text-align:right"><b>${fmt(qT)}</b></td><td></td><td class="num" style="text-align:right"><b>${fmt(suma(L,'n'))}</b></td><td></td></tr></tbody></table></div>
+   ${desde<td?`<p class="note" style="margin-top:8px">Cuenta desde el ${dmy(td)}, cuando empezó el registro.</p>`:''}</section>`}
 
 let XLSXP=null;
 function cargarXLSX(){return XLSXP||(XLSXP=new Promise((ok,ko)=>{if(window.XLSX)return ok();const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;s.onerror=()=>{XLSXP=null;ko(new Error('No se pudo cargar el generador de Excel'))};document.head.appendChild(s)}))}

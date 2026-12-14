@@ -481,12 +481,16 @@ $('#mod').onclick=e=>{if(e.target.id==='mod')closeModal()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 
 /* ========== TABLERO ========== */
+/* 14-dic (Diego): cumplimiento del programa de un día = entregado ÷ programado de los despachos de ese día (lo entregado de más no suma).
+   No cuentan las solicitudes pendientes o rechazadas ni lo que SAP registró sin programar. Verde ≥ 95 %, ámbar ≥ 80 %, rojo < 80 %. */
+function cumpDia(k){const r=recs().filter(x=>x.f===k&&x.req!=='pend'&&x.req!=='rech'&&x.org!=='Sin programar · SAP'),p=r.reduce((s,x)=>s+x.cant,0);
+ if(!p)return null;const e=r.reduce((s,x)=>s+Math.min(x.ent,x.cant),0),v=e/p;return {p,e,v,col:v>=.95?'#2E9B57':v>=.8?'#E08A00':'#D64534'}}
 function calendarHTML(sel,onclickFn){
  const d=pd(sel),first=new Date(d.getFullYear(),d.getMonth(),1);let start=new Date(first);start.setDate(1-((first.getDay()+6)%7));
  let h=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(x=>`<div class="h">${x}</div>`).join('');
  for(let i=0;i<42;i++){const c=new Date(start);c.setDate(start.getDate()+i);const k=fd(c);const r=recs().filter(x=>x.f===k);const q=carga(k),rt=q/cap();
-  const ent=r.filter(x=>x.st==='ent').length;
-  h+=`<div class="cell ${c.getMonth()!==d.getMonth()?'out':''} ${k===sel?'sel':''} ${k===TODAY?'today':''}" onclick="${onclickFn}('${k}')"><span class="n">${c.getDate()}</span>${r.length?`<div class="q">${S.biz==='B'?fmt(q):q+' viajes'}</div><div class="muted">${r.length} prog.${pd(k)<=pd(TODAY)?' · '+ent+' ✓':''}</div><div class="m"><i style="width:${Math.min(rt,1)*100}%;background:${satCol(rt)}"></i></div>`:''}</div>`}
+  const cu=pd(k)<=pd(TODAY)?cumpDia(k):null;
+  h+=`<div class="cell ${c.getMonth()!==d.getMonth()?'out':''} ${k===sel?'sel':''} ${k===TODAY?'today':''}" onclick="${onclickFn}('${k}')"><span class="n">${c.getDate()}</span>${cu?`<span class="cpd" style="color:${cu.col}" title="Cumplimiento del programa: ${fmt(cu.e)} de ${fmt(cu.p)}${k===TODAY?' (el día sigue en curso)':''}">${Math.round(cu.v*100)} %</span>`:''}${r.length?`<div class="q">${S.biz==='B'?fmt(q):q+' viajes'}</div><div class="m"><i style="width:${Math.min(rt,1)*100}%;background:${satCol(rt)}"></i></div>`:''}</div>`}
  return h}
 function vTab(){
  const avMin=S.biz==='P'&&D.avisoMin?avisoMinHTML(D.miPl||'Ambas'):'';
@@ -497,14 +501,14 @@ function vTab(){
  <b style="font-size:15px;text-transform:capitalize">${largo(f)}</b><span class="sp"></span>${['ADMIN','PROGRAMADOR'].includes(S.user.rol)?'<button class="btn" onclick="formProg()">+ Nueva programación</button>':''}</div>
  <div class="grid g4" style="margin-bottom:14px">
   <div class="card kpi"><div class="l">Programado</div><div class="v">${fmt(p)}</div><div class="s">${r.length} despachos${S.biz==='P'?' · '+r.reduce((s,x)=>s+viajes(x),0)+' viajes':''}</div></div>
-  <div class="card kpi"><div class="l">Entregado</div><div class="v">${fmt(e)}</div><div class="s ${p&&e/p>=.95?'up':'dn'}">${pct(p?e/p:NaN)} de lo programado</div></div>
+  <div class="card kpi"><div class="l">Entregado</div><div class="v">${fmt(e)}</div>${(c=>c?`<div class="s" style="color:${c.col};font-weight:600">${Math.round(c.v*100)} % de cumplimiento del programa</div>`:'<div class="s">Sin programa</div>')(cumpDia(f))}</div>
   <div class="card kpi"><div class="l">Pendiente del día</div><div class="v">${fmt(p-e)}</div><div class="s">${r.filter(x=>saldo(x)>0&&x.st!=='no').length} por completar</div></div>
   <div class="card kpi"><div class="l">Solicitudes de saldo</div><div class="v">${pendSol().length}</div><div class="s">${allowed().some(s=>s.k==='sal')?`<a href="#" onclick="S.sec='sal';render();return false">Definir próxima entrega ›</a>`:'Los define Fernando'}</div></div>
  </div>
  <div class="grid g2">
   <div class="card"><h3>Calendario de despachos <small>${MES[d.getMonth()]} ${d.getFullYear()} · saturación vs. capacidad (${BIZ[S.biz].capL})</small></h3>
    <div class="calg">${calendarHTML(f,'pickDay')}</div>
-   <div class="legend"><span><i style="background:#2E9B57"></i>Holgado (≤ 85 %)</span><span><i style="background:#F49A29"></i>Ajustado (85–100 %)</span><span><i style="background:#D64534"></i>Saturado (> 100 %)</span><span>Toca un día para verlo</span></div></div>
+   <div class="legend"><span><i style="background:#2E9B57"></i>Holgado (≤ 85 %)</span><span><i style="background:#F49A29"></i>Ajustado (85–100 %)</span><span><i style="background:#D64534"></i>Saturado (> 100 %)</span><span><b style="color:#2E9B57">%</b> = cumplimiento del programa (entregado ÷ programado)</span><span>Toca un día para verlo</span></div></div>
   <div class="card"><h3>Pendientes del día <small>${done} de ${r.length} completos</small></h3>
    <div class="pbar"><i style="width:${r.length?done/r.length*100:0}%"></i></div>
    <div style="max-height:470px;overflow:auto">${r.length?r.map(x=>{const i=stInfo(x)[2];const cls=i==='ent'?'done':i==='par'?'half':i==='no'?'no':'';return `<div class="chk ${cls}" onclick="detalle('${x.id}')" style="cursor:pointer"><div class="bx">${cls==='done'?'✓':cls==='half'?'½':cls==='no'?'✕':''}</div><div class="t"><b>${x.h} · ${esc(x.cli)}</b><small>${x.prod} · ${fmt(x.cant)} ${BIZ[S.biz].u} · ${x.tr==='P'?'Platino':'Cliente'} · ${esc(x.ase)}</small></div><div style="margin-left:auto">${st(x)}</div></div>`}).join(''):'<div class="empty">Sin despachos programados.</div>'}</div></div>
