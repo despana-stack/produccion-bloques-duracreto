@@ -93,6 +93,9 @@ async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncod
 const cssv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const TEAMCOL={E1:'--c-gra',E2:'--c-bas',E3:'--c-cua'};
 function turnoSugerido(){const h=new Date().getHours();return h>=6&&h<14?'A':h>=14&&h<22?'B':'C'}
+/* Turno que se propone en los formularios (15-dic-2026): el de la hora actual, no el de la rotación (cuando se pausa un turno, los grupos se mueven).
+   Producción y consumo se reportan al cierre: entre 1 h antes y 1 h después de terminar un turno se propone ese turno (a las 10:30 pm → B). */
+function turnoDelMomento(tipo){if(tipo==='prod'||tipo==='cons'){const n=Date.now(),v=['A','B','C'].find(x=>{const f=finTurno(fechaJornada(x),x).getTime();return n>=f-60*60e3&&n<=f+60*60e3});if(v)return v}return turnoSugerido()}
 function habil(dISO){const d=new Date(dISO+'T12:00');return d.getDay()!==0&&!SEED.feriados[dISO]}
 function diasMes(ym){const [y,m]=ym.split('-').map(Number);const n=new Date(y,m,0).getDate();return Array.from({length:n},(_,i)=>ym+'-'+pad(i+1))}
 
@@ -357,7 +360,7 @@ function renderRegistro(){
   }
   m.innerHTML=`<div class="col"><div class="hello"><h2>${sal}, ${esc(S.nombre.split(' ')[0])}</h2>
    <p>${eq?`${esc(eq.nombre)} · Turno asignado: ${TURNOS[eq.turno].lbl}`:esc(ROLES[S.rol].nom)} · ${dmy(todayISO())}</p></div>${body}</div>`;
-  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{if(b.dataset.f==='mpin'){empF={};view='mpin';render();return}if(b.dataset.f==='programa'){view='programa';render();return}if(b.dataset.f==='cierre'){cierreSel=null;cierreTab='pend';view='cierre';render();return}if(b.dataset.f==='prod'&&necesitaVentana()){const t=EQ[S.equipo].turno,f=fechaJornada(t);if(!prodPermitida(f,t)){modalSolicitud(f,t);return}}form={tipo:b.dataset.f,v:{}};view='form';render()});
+  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{if(b.dataset.f==='mpin'){empF={};view='mpin';render();return}if(b.dataset.f==='programa'){view='programa';render();return}if(b.dataset.f==='cierre'){cierreSel=null;cierreTab='pend';view='cierre';render();return}if(b.dataset.f==='prod'&&necesitaVentana()){const t=turnoDelMomento('prod'),f=fechaJornada(t);if(!prodPermitida(f,t)){modalSolicitud(f,t);return}}form={tipo:b.dataset.f,v:{}};view='form';render()});
   document.querySelectorAll('[data-hs]').forEach(b=>b.onclick=()=>{homeSel=b.dataset.hs;renderRegistro()});
   if($('#sos'))$('#sos').onclick=confirmarAviso;
   if(S.rol==='LIDER'&&S.equipo)setTimeout(preguntarInicio,350);
@@ -413,7 +416,7 @@ const photoField=(lbl='Foto del tablero de la máquina',hint='La foto es la evid
  <input type="file" id="fcam" accept="image/*" capture="environment" hidden><input type="file" id="fgal" accept="image/*" hidden><div class="fpw"><img id="fprev" alt="Foto cargada" hidden><div class="scanov" aria-hidden="true"><i></i><b class="sc1"></b><b class="sc2"></b><b class="sc3"></b><b class="sc4"></b><span id="scanTxt">Analizando la imagen…</span></div></div><span class="hint" id="fhint">${hint}</span></div></div>`;
 
 function renderForm(){
-  const t=form.tipo,m=$('#main');const eq=S.equipo?EQ[S.equipo]:null;const defT=eq?eq.turno:turnoSugerido();
+  const t=form.tipo,m=$('#main');const eq=S.equipo?EQ[S.equipo]:null;const defT=turnoDelMomento(t);
   const head={prod:['Reporte de producción','Cierre del turno'],corte:['Hacer corte','Muestreo de rendimiento · hora '+nowHM()],nc:['Producto no conforme','Control de calidad'],descarte:['Descarte por daño','Unidades dañadas o caídas durante la producción'],paro:['Reportar paro','Paro de producción'],cons:['Reportar consumo','Materiales usados en el turno']}[t];
   let body='';
   const fecha=`<div class="field" data-k="fecha"><label for="fecha">${esNC(t)?'Fecha de registro':'Fecha de producción'}</label><input class="in-ctl" type="date" id="fecha" value="${esNC(t)?todayISO():fechaJornada(defT)}"><span class="hint">${esNC(t)?'Hoy por defecto.':'El Turno C se reporta con la fecha del día en que inició (10:00 pm), aunque termine a las 6:00 am del día siguiente.'}</span></div>`;
