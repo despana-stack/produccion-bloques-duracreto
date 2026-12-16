@@ -505,7 +505,7 @@ function renderRep(){
   const ds=plsV.map(p=>diaDe(D,f,p.n)),reps=D.rep.filter(r=>r.f===f&&enPlanta(r.pl,PL));
   const paros=D.paros.filter(x=>x.f===f&&enPlanta(x.pl,PL)).sort((a,b)=>(a.pl+a.i).localeCompare(b.pl+b.i));
   const cargas=D.alim.filter(a=>a.f===f&&enPlanta(a.pl,PL));
-  const tot=suma(ds,'m3'),R=rend(ds),capD=suma(ds,'cap'),capID=suma(ds,'capI');
+  const tot=suma(ds,'m3'),R=rend(ds),capD=suma(ds,'cap'),capID=suma(ds,'capI');const dL=ds.filter(d=>d.limo!==null&&d.limo!==undefined&&d.int),limD={n:dL.length,l:suma(dL,'limo'),i:suma(dL,'int')};
   const pM=paros.filter(x=>x.tp!=='Preventivo'||x.c==='Preventivo excedido'),prevM=suma(paros.filter(x=>x.c==='Mantenimiento preventivo'),'m');
   const conInt=ds.filter(d=>d.int!==null&&d.int>0),intT=suma(conInt,'int'),limoT=suma(conInt.filter(d=>d.limo!==null),'limo');
   const ym=f.slice(0,7),acum=suma(diasDe(D,ym+'-01',f,PL),'m3'),capAcum=capRango(ym+'-01',f,PL);
@@ -532,6 +532,7 @@ function renderRep(){
      ${plsV.length?`<div class="tbl"><table><thead><tr><th>Producto</th>${plsV.map(x=>`<th style="text-align:right"><span class="sw3" style="background:${colPl(x.n)}"></span>${esc(corto(x.n))}</th>`).join('')}${plsV.length>1?'<th style="text-align:right">Total</th>':''}<th style="text-align:right">Meta del día</th></tr></thead><tbody>
      ${prods.map(x=>`<tr class="${x.v.some(Boolean)?'':'cero'}"><td>${esc(x.p.n)}</td>${x.v.map(v=>`<td class="num" style="text-align:right">${v===null?'<span class="note">–</span>':fmt1(v)}</td>`).join('')}${plsV.length>1?`<td class="num" style="text-align:right"><b>${fmt1(x.v.reduce((a,b)=>a+b,0))}</b></td>`:''}<td class="num note" style="text-align:right">${x.mt?fmt1(x.mt):'–'}</td></tr>`).join('')}
      <tr class="tot"><td><b>Total producido</b></td>${ds.map(d=>`<td class="num" style="text-align:right"><b>${fmt1(d.m3)}</b></td>`).join('')}${plsV.length>1?`<td class="num" style="text-align:right"><b>${fmt1(tot)}</b></td>`:''}<td class="num" style="text-align:right"><b>${capD?fmt1(capD):'–'}</b></td></tr>
+     <tr class="limo"><td>Limo<br><small class="note">integral − producto terminado</small></td>${ds.map(d=>`<td class="num" style="text-align:right">${d.limo!==null&&d.limo!==undefined&&d.int?`${fmt1(d.limo)}<br><small class="note">${Math.round(pct(d.limo,d.int))}% del integral</small>`:'<span class="note">–</span>'}</td>`).join('')}${plsV.length>1?`<td class="num" style="text-align:right">${limD.n?`<b>${fmt1(limD.l)}</b><br><small class="note">${Math.round(pct(limD.l,limD.i))}% del integral</small>`:'<span class="note">–</span>'}</td>`:''}<td></td></tr>
      <tr><td>Meta del día<br><small class="note">capacidad instalada</small></td>${ds.map(d=>`<td class="num note" style="text-align:right">${d.cap?fmt(d.cap):'–'}<br><small>${d.capI?fmt(d.capI)+' ('+plantaDe(d.pl).cap+' m³/h × '+fmt1(d.hpc)+' h)':'sin turno'}</small></td>`).join('')}${plsV.length>1?`<td class="num note" style="text-align:right">${fmt(capD)}<br><small>${fmt(capID)}</small></td>`:''}<td></td></tr>
      <tr><td>Cumplimiento de la meta</td>${ds.map(d=>`<td style="text-align:right">${d.cap?`<span class="pill ${nivel(d.m3/d.cap)}">${Math.round(d.m3/d.cap*100)}%</span>`:'–'}</td>`).join('')}${plsV.length>1?`<td style="text-align:right">${capD?`<span class="pill ${nivel(tot/capD)}">${Math.round(tot/capD*100)}%</span>`:'–'}</td>`:''}<td></td></tr></tbody></table></div>
      ${reps.some(r=>r.obs)?`<p class="note" style="margin:10px 0 0">${reps.filter(r=>r.obs).map(r=>`<b>${corto(r.pl)} · ${esc(r.t)}:</b> ${esc(r.obs)}`).join(' · ')}</p>`:''}`:'<p class="note">Ninguna planta trabaja este día.</p>'}</section>
@@ -634,7 +635,8 @@ async function renderDash(){
    <section class="card s6"><h3>Por producto</h3><p class="cap">m³ pasados a pila contra la meta de cada producto (mezcla de cada planta)</p>
     <div class="tbl"><table><thead><tr><th>Producto</th><th style="text-align:right">m³</th><th style="text-align:right">Meta a la fecha</th><th style="text-align:right">%</th><th style="text-align:right">Meta del mes</th></tr></thead><tbody>
     ${ppM.map(x=>`<tr class="${x.v||x.mm?'':'cero'}"><td>${esc(x.n)}</td><td class="num" style="text-align:right"><b>${fmt(x.v)}</b></td><td class="num" style="text-align:right">${x.mf?fmt(x.mf):'–'}</td><td style="text-align:right">${x.mf?`<span class="pill ${nivel(x.v/x.mf)}">${Math.round(x.v/x.mf*100)}%</span>`:'–'}</td><td class="num note" style="text-align:right">${x.mm?fmt(x.mm):'–'}</td></tr>`).join('')}
-    <tr class="tot"><td><b>Total</b></td><td class="num" style="text-align:right"><b>${fmt(suma(ppM,'v'))}</b></td><td class="num" style="text-align:right"><b>${fmt(suma(ppM,'mf'))}</b></td><td></td><td class="num" style="text-align:right"><b>${fmt(suma(ppM,'mm'))}</b></td></tr></tbody></table></div></section>
+    <tr class="tot"><td><b>Total</b></td><td class="num" style="text-align:right"><b>${fmt(suma(ppM,'v'))}</b></td><td class="num" style="text-align:right"><b>${fmt(suma(ppM,'mf'))}</b></td><td></td><td class="num" style="text-align:right"><b>${fmt(suma(ppM,'mm'))}</b></td></tr>
+    <tr class="limo"><td>Limo<br><small class="note">integral − producto terminado</small></td><td class="num" style="text-align:right"><b>${conInt.length?fmt(suma(conInt,'limo')):'–'}</b>${conInt.length?`<br><small class="note">${Math.round(pct(suma(conInt,'limo'),suma(conInt,'int')))}% del integral</small>`:''}</td><td colspan="3"></td></tr></tbody></table></div></section>
    <section class="card s6"><h3>Horas de paro por tipo</h3><p class="cap">Como el KPI de causales de incumplimiento de la planta</p>
     ${tiposOrd.length?`<div class="hbars">${tiposOrd.map(k=>`<div><span>${esc(tipoCorto(k))}</span><i><b style="width:${pTipo[k]/tx*100}%;background:${TC[k]}"></b></i><em class="num">${fmt1(pTipo[k]/60)} h</em></div>`).join('')}</div>`:'<p class="note">Sin paros.</p>'}</section>
    <section class="card s12"><h3>Causas de paro</h3><p class="cap">Horas por causa, sin el preventivo</p>
@@ -647,7 +649,7 @@ async function renderDash(){
     ['Por turno',[['Fecha','Planta','Turno','Operador','m³','Meta del turno m³','% de la meta','Minutos de paro','Corte registrado'],...TT.map(x=>[x.r.f,x.p.n,x.t.t,x.r.op,x.m3,Math.round(x.cap),x.cap?Math.round(x.m3/x.cap*1000)/10:'',x.paro,x.r.ts||''])]],
     ['Carga a tolva',[['Fecha','Planta','Turno','Desde','Hasta','Minutos','Cubetas','m³ integral','Operador'],...X.alim.filter(a=>a.f>=desde&&a.f<=hasta&&enPlanta(a.pl,PL)).map(a=>[a.f,a.pl,a.t,a.i,a.fin,a.min,a.cub,a.m3,a.op])]],
     ['Paros',[['Fecha','Planta','Turno','Tipo','Causa','Equipo','Inicio','Fin','Minutos','Qué pasó','Estado'],...paros.map(x=>[x.f,x.pl,x.t,x.tp,x.c,x.e,x.i,x.fin,x.m,x.tx,x.est])]],
-    ['Por producto',[['Producto','m³','Meta a la fecha m³','Meta del mes m³'],...pp]]]);
+    ['Por producto',[['Producto','m³','Meta a la fecha m³','Meta del mes m³'],...pp,['Limo (integral − producto terminado)',Math.round(suma(conInt,'limo')*10)/10,'','']]]]);
 }
 
 let XLSXP=null;
