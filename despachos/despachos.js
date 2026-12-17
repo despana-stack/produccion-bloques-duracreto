@@ -320,7 +320,7 @@ const SECS=[
  {k:'prog',n:'Programación',i:'🗓',r:['ADMIN','PROGRAMADOR']},
  {k:'sal',n:'Solicitudes',i:'↺',r:['ADMIN','PROGRAMADOR'],badge:()=>pendSol().length+pendReq().length+AUT[S.biz].length},
  {k:'cal',n:'Calidad',i:'✔',r:['ADMIN','CALIDAD'],only:'P',badge:()=>recs().filter(x=>miPlCal(x)&&pd(x.f)<=pd(TODAY)&&(x.st==='prog'||x.st==='par')&&x.req!=='pend'&&x.req!=='rech'&&needsCal(x)).length+calPost().length},
- {k:'eje',n:'Despachos',i:'🚚',r:['ADMIN','PROGRAMADOR','DESPACHO'],badge:()=>recs().filter(x=>x.f===TODAY&&saldo(x)>0&&x.st!=='no'&&x.req!=='pend').length},
+ {k:'eje',n:'Despachos',i:'🚚',r:['ADMIN','PROGRAMADOR','DESPACHO','CONSULTA'],badge:()=>S.user.rol==='CONSULTA'?0:recs().filter(x=>x.f===TODAY&&saldo(x)>0&&x.st!=='no'&&x.req!=='pend').length},
  {k:'rev',n:'Revisar SAP',i:'⚑',r:['ADMIN','PROGRAMADOR'],cond:()=>!!D.bolDesde||revPend().length>0,badge:()=>revPendAcc().length}, /* 5-dic: diferencias con las boletas de SAP, ya corregidas */
  {k:'ped',n:'Pedidos',i:'⧉',r:['ADMIN','PROGRAMADOR','CONSULTA','DESPACHO'],cond:()=>S.user.rol!=='DESPACHO'||!!(D.pedPuede||{})[S.biz]},
  {k:'inv',n:'Inventario',i:'▤',r:['ADMIN','PROGRAMADOR','CONSULTA','DESPACHO'],cond:()=>(S.user.rol!=='CONSULTA'||verInventario())&&(S.user.rol!=='DESPACHO'||S.biz==='P')},
@@ -724,6 +724,8 @@ function cerrarSaldo(id){if(!confirm('¿Cerrar el saldo? El cliente ya no retira
 
 /* ========== EJECUTAR DESPACHOS (Jordi / Heidi / Claudia) ========== */
 function vEje(){
+ /* 17-dic (Diego): CONSULTA (gerencia) solo ve la lista de Ejecutados, de solo lectura */
+ if(S.user.rol==='CONSULTA'){S.ejeTab='ejec';$('#main').innerHTML=`<div class="tools"><div><b style="font-size:16px">Despachos ejecutados</b><div class="muted" style="font-size:11.5px">${BIZ[S.biz].n} · lo que salió con boleta de SAP · toca un despacho para ver su detalle</div></div></div>`+ejecHtml();ejecWire();return}
  const all=recs().filter(x=>S.biz!=='P'||!D.miPl||x.pl===D.miPl),hoy=all.filter(x=>x.f===TODAY);
  const T={hoy:['Pendientes de hoy',hoy.filter(x=>saldo(x)>0&&x.st!=='no'&&x.req!=='rech')],
   ant:['Pendientes de días anteriores',all.filter(x=>pd(x.f)<pd(TODAY)&&saldo(x)>0&&(x.st==='par'||x.st==='prog')&&x.req!=='pend'&&x.req!=='rech')],
